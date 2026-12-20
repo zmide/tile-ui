@@ -26,7 +26,7 @@ export interface BreadcrumbProps extends React.HTMLAttributes<HTMLElement> {}
 
 const Breadcrumb = React.forwardRef<HTMLElement, BreadcrumbProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<nav ref={ref} aria-label="breadcrumb" className={`${styles[breadcrumbStyleKeys.root]} ${className}`} {...props}>
+		<nav ref={ref} aria-label="breadcrumb" className={[styles[breadcrumbStyleKeys.root], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</nav>
 	);
@@ -37,7 +37,7 @@ export interface BreadcrumbListProps extends React.HTMLAttributes<HTMLOListEleme
 
 const BreadcrumbList = React.forwardRef<HTMLOListElement, BreadcrumbListProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<ol ref={ref} className={`${styles[breadcrumbStyleKeys.list]} ${className}`} {...props}>
+		<ol ref={ref} className={[styles[breadcrumbStyleKeys.list], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</ol>
 	);
@@ -48,7 +48,7 @@ export interface BreadcrumbItemProps extends React.HTMLAttributes<HTMLLIElement>
 
 const BreadcrumbItem = React.forwardRef<HTMLLIElement, BreadcrumbItemProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<li ref={ref} className={`${styles[breadcrumbStyleKeys.item]} ${className}`} {...props}>
+		<li ref={ref} className={[styles[breadcrumbStyleKeys.item], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</li>
 	);
@@ -61,7 +61,7 @@ const BreadcrumbLink = React.forwardRef<HTMLAnchorElement, BreadcrumbLinkProps>(
 	const Comp = asChild ? Slot : 'a';
 
 	return (
-		<Comp ref={ref} className={`${styles[breadcrumbStyleKeys.link]} ${className}`} {...props}>
+		<Comp ref={ref} className={[styles[breadcrumbStyleKeys.link], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</Comp>
 	);
@@ -72,7 +72,7 @@ export interface BreadcrumbPageProps extends React.HTMLAttributes<HTMLSpanElemen
 
 const BreadcrumbPage = React.forwardRef<HTMLSpanElement, BreadcrumbPageProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<span ref={ref} role="link" aria-disabled="true" aria-current="page" className={`${styles[breadcrumbStyleKeys.page]} ${className}`} {...props}>
+		<span ref={ref} role="link" aria-disabled="true" aria-current="page" className={[styles[breadcrumbStyleKeys.page], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</span>
 	);
@@ -83,7 +83,7 @@ export interface BreadcrumbSeparatorProps extends React.HTMLAttributes<HTMLLIEle
 
 const BreadcrumbSeparator = React.forwardRef<HTMLLIElement, BreadcrumbSeparatorProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<li ref={ref} role="presentation" aria-hidden="true" className={`${styles[breadcrumbStyleKeys.separator]} ${className}`} {...props}>
+		<li ref={ref} role="presentation" aria-hidden="true" className={[styles[breadcrumbStyleKeys.separator], className].filter(Boolean).join(' ')} {...props}>
 			{children ?? <ChevronRightIcon />}
 		</li>
 	);
@@ -94,7 +94,7 @@ export interface BreadcrumbEllipsisProps extends React.HTMLAttributes<HTMLSpanEl
 
 const BreadcrumbEllipsis = React.forwardRef<HTMLSpanElement, BreadcrumbEllipsisProps>(({ className = '', ...props }, ref) => {
 	return (
-		<span ref={ref} role="presentation" aria-hidden="true" className={`${styles[breadcrumbStyleKeys.ellipsis]} ${className}`} {...props}>
+		<span ref={ref} role="presentation" aria-hidden="true" className={[styles[breadcrumbStyleKeys.ellipsis], className].filter(Boolean).join(' ')} {...props}>
 			<MoreHorizontalIcon className={styles[breadcrumbStyleKeys.ellipsisIcon]} />
 			<span className={styles[breadcrumbStyleKeys.srOnly]}>More</span>
 		</span>

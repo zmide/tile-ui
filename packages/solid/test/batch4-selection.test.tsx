@@ -788,7 +788,7 @@ describe('Batch 4 selection lane', () => {
 			expect(serverContainer.querySelector('#fixture-malicious-trigger img')).toBeNull();
 			expect((serverContainer.querySelector('#fixture-labelled-group') as HTMLElement).getAttribute('aria-labelledby')).toBe('fixture-label');
 			expect((serverContainer.querySelector('#fixture-unlabelled-group') as HTMLElement).hasAttribute('aria-labelledby')).toBe(false);
-			expect(serverContainer.querySelector('[data-slot="command-empty"]')).toBeNull();
+			expect((serverContainer.querySelector('[data-slot="command-empty"]') as HTMLElement).hidden).toBe(true);
 			expect(serverContainer.querySelector('[data-slot="command-item"]')?.textContent).toContain('Alpha Label');
 			const serverCommandInput = serverContainer.querySelector('[data-slot="command"] input') as HTMLInputElement;
 			expect(serverCommandInput.getAttribute('aria-controls')).toBe('fixture-command-list');

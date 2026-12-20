@@ -38,6 +38,7 @@ const ContextMenuContextKey: InjectionKey<ContextMenuContext> = Symbol('tile-con
 interface ContextMenuContentContextValue {
 	itemsRef: Ref<HTMLElement[]>;
 	close: () => void;
+	highlightItem: (element: HTMLElement) => void;
 }
 
 type ContextMenuContentContext = ComputedRef<ContextMenuContentContextValue>;
@@ -285,9 +286,18 @@ export const ContextMenuContent = defineComponent({
 		const contentRef = ref<HTMLElement | null>(null);
 		const itemsRef = ref<HTMLElement[]>([]);
 
+		function highlightItem(element: HTMLElement) {
+			if (element.getAttribute('data-highlighted') === 'true') {
+				return;
+			}
+			itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
+			element.setAttribute('data-highlighted', 'true');
+		}
+
 		const contentContext = computed<ContextMenuContentContextValue>(() => ({
 			itemsRef,
 			close: () => context.value.closeAll(),
+			highlightItem,
 		}));
 
 		provide(ContextMenuContentContextKey, contentContext);
@@ -531,6 +541,13 @@ export const ContextMenuItem = defineComponent({
 			context.value.close();
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
@@ -543,6 +560,7 @@ export const ContextMenuItem = defineComponent({
 					'data-disabled': props.disabled,
 					class: styles[contextMenuStyleKeys.item],
 					onClick: handleClick,
+					onPointermove: handlePointerMove,
 				}),
 				slots.default?.(),
 			);
@@ -574,8 +592,8 @@ export const ContextMenuCheckboxItem = defineComponent({
 			context.value.itemsRef.value = context.value.itemsRef.value.filter((item) => item !== itemRef.value);
 		});
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			const next = !isChecked.value;
@@ -585,20 +603,27 @@ export const ContextMenuCheckboxItem = defineComponent({
 			emit('update:checked', next);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemcheckbox',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getContextMenuCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[contextMenuStyleKeys.checkboxItem], attrs.class],
+					class: styles[contextMenuStyleKeys.checkboxItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[contextMenuStyleKeys.indicator] }, [isChecked.value ? contextMenuCheckIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -654,27 +679,34 @@ export const ContextMenuRadioItem = defineComponent({
 			context.value.itemsRef.value = context.value.itemsRef.value.filter((item) => item !== itemRef.value);
 		});
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			group.value.setValue(props.value);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemradio',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getContextMenuCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[contextMenuStyleKeys.radioItem], attrs.class],
+					class: styles[contextMenuStyleKeys.radioItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[contextMenuStyleKeys.indicator] }, [isChecked.value ? contextMenuRadioIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -758,11 +790,17 @@ export const ContextMenuSubTrigger = defineComponent({
 			}
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: setRef,
 					role: 'menuitem',
 					tabindex: -1,
@@ -771,11 +809,12 @@ export const ContextMenuSubTrigger = defineComponent({
 					'data-state': getContextMenuState(sub.value.open),
 					'data-inset': props.inset,
 					'data-disabled': props.disabled,
-					class: [styles[contextMenuStyleKeys.subTrigger], attrs.class],
+					class: styles[contextMenuStyleKeys.subTrigger],
 					onMouseenter: handleMouseEnter,
+					onPointermove: handlePointerMove,
 					onClick: handleClick,
 					onKeydown: handleKeyDown,
-				},
+				}),
 				[...(slots.default?.() ?? []), contextMenuChevronIcon()],
 			);
 	},
@@ -794,9 +833,18 @@ export const ContextMenuSubContent = defineComponent({
 		const itemsRef = ref<HTMLElement[]>([]);
 		const position = ref<{ top: number; left: number } | null>(null);
 
+		function highlightItem(element: HTMLElement) {
+			if (element.getAttribute('data-highlighted') === 'true') {
+				return;
+			}
+			itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
+			element.setAttribute('data-highlighted', 'true');
+		}
+
 		const contentContext = computed<ContextMenuContentContextValue>(() => ({
 			itemsRef,
 			close: () => sub.value.setOpen(false),
+			highlightItem,
 		}));
 
 		provide(ContextMenuContentContextKey, contentContext);

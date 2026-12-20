@@ -142,7 +142,7 @@ export function ToggleGroup(props: ToggleGroupProps) {
 				data-slot="toggle-group"
 				data-type={type()}
 				data-orientation={orientation()}
-				class={`${styles[toggleGroupStyleKeys.root]} ${local.class ?? ''}`}>
+				class={[styles[toggleGroupStyleKeys.root], local.class].filter(Boolean).join(' ')}>
 				<ToggleGroupContent>{local.children}</ToggleGroupContent>
 			</div>
 		</ToggleGroupContext.Provider>
@@ -179,7 +179,7 @@ export function ToggleGroupItem(props: ToggleGroupItemProps) {
 			data-value={local.value}
 			disabled={disabled()}
 			tabIndex={context.isTabStop(entry) ? 0 : -1}
-			class={`${styles[toggleGroupStyleKeys.item]} ${styles[styleKeys().variant]} ${styles[styleKeys().size]} ${local.class ?? ''}`}
+			class={[styles[toggleGroupStyleKeys.item], styles[styleKeys().variant], styles[styleKeys().size], local.class].filter(Boolean).join(' ')}
 			onClick={(event) => {
 				invokeEventHandler(local.onClick, event);
 				if (!event.defaultPrevented) context.select(local.value);

@@ -99,6 +99,7 @@ export const Combobox = defineComponent({
 			}
 			emit('update:value', item.value);
 			setOpenState(false);
+			triggerRef.value?.focus();
 		}
 
 		function handleTriggerKeyDown(event: KeyboardEvent) {
@@ -174,6 +175,9 @@ export const Combobox = defineComponent({
 		function handleOpen() {
 			// 内容通过 Teleport 条件渲染，需等组件挂载后再定位并聚焦搜索框。
 			nextTick(() => {
+				if (!open.value) {
+					return;
+				}
 				updatePosition();
 				searchInputRef.value?.focus();
 			});
@@ -233,8 +237,6 @@ export const Combobox = defineComponent({
 				'div',
 				{
 					ref: contentRef,
-					id: contentId,
-					role: 'listbox',
 					tabindex: -1,
 					'data-state': getSelectState(open.value),
 					class: styles[comboboxStyleKeys.content],
@@ -257,7 +259,7 @@ export const Combobox = defineComponent({
 							},
 						}),
 					]),
-					h('div', { class: styles[comboboxStyleKeys.list] }, [
+					h('div', { id: contentId, role: 'listbox', class: styles[comboboxStyleKeys.list] }, [
 						showEmpty
 							? h('div', { class: styles[comboboxStyleKeys.empty] }, [emptyMessage])
 							: filteredItems.value.map((item) =>
@@ -294,6 +296,7 @@ export const Combobox = defineComponent({
 					{
 						ref: triggerRef,
 						type: 'button',
+						disabled: props.disabled,
 						'aria-haspopup': 'listbox',
 						'aria-expanded': open.value,
 						'aria-controls': contentId,

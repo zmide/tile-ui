@@ -1,8 +1,8 @@
-import { ScrollArea } from '@tile-ui/vue';
+import { ScrollArea, ScrollBar } from '@tile-ui/vue';
 
 export default function ScrollAreaDemo() {
 	return (
-		<ScrollArea style={{ maxHeight: '140px' }}>
+		<ScrollArea style={{ height: '140px' }}>
 			<div style={{ paddingRight: '16px' }}>
 				{Array.from({ length: 12 }, (_, i) => (
 					<p key={i} class="component-preview__text">
@@ -10,6 +10,7 @@ export default function ScrollAreaDemo() {
 					</p>
 				))}
 			</div>
+			<ScrollBar />
 		</ScrollArea>
 	);
 }

@@ -65,13 +65,18 @@ export const AvatarImage = defineComponent({
 		return () => {
 			const imgAttrs = { ...attrs };
 			const userClass = imgAttrs.class;
+			const userStyle = imgAttrs.style;
 			delete imgAttrs.class;
+			delete imgAttrs.style;
+			const isHidden = context.status.value !== 'loaded';
 
 			return h('img', {
 				...imgAttrs,
 				ref: imageRef,
 				src: props.src,
 				alt: props.alt,
+				hidden: isHidden,
+				style: isHidden ? [userStyle, { display: 'none' }] : userStyle,
 				class: [styles[avatarStyleKeys.image], userClass],
 				onLoad: handleLoad,
 				onError: handleError,

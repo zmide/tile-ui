@@ -27,6 +27,7 @@ interface InputOtpContextValue {
 	baseId: string;
 	registerSlot: (index: number, element: HTMLInputElement | undefined) => void;
 	setActiveIndex: (index: number) => void;
+	clearActiveIfOutside: (relatedTarget: EventTarget | null) => void;
 	focusSlot: (index: number) => void;
 	input: (index: number, value: string) => void;
 	backspace: (index: number) => void;
@@ -75,6 +76,8 @@ export function InputOTP(props: ParentProps<InputOTPProps>) {
 		'form',
 		'id',
 		'aria-label',
+		'ref',
+		'onFocusOut',
 	]);
 	const maxLength = () => Math.max(1, Math.floor(local.maxLength ?? 4));
 	const mode = () => local.mode ?? 'alphanumeric';
@@ -84,7 +87,8 @@ export function InputOTP(props: ParentProps<InputOTPProps>) {
 	const [uncontrolledValue, setUncontrolledValue] = createSignal(resetValue());
 	const controlled = () => local.value !== undefined;
 	const value = () => sanitizeOtp(controlled() ? local.value! : uncontrolledValue(), mode(), maxLength());
-	const [activeIndex, setActiveIndex] = createSignal(0);
+	const [activeIndex, setActiveIndex] = createSignal(-1);
+	let rootRef: HTMLDivElement | undefined;
 	const slots: Array<HTMLInputElement | undefined> = [];
 	const baseId = local.id ?? `tile-solid-input-otp-${createUniqueId()}`;
 	const [formControl, setFormControl] = createSignal<HTMLInputElement>();
@@ -135,9 +139,14 @@ export function InputOTP(props: ParentProps<InputOTPProps>) {
 		return commit(chars.join(''));
 	}
 
+	function clearActiveIfOutside(relatedTarget: EventTarget | null) {
+		if (!rootRef?.contains(relatedTarget as Node | null)) setActiveIndex(-1);
+	}
+
 	function input(index: number, raw: string) {
 		if (disabled()) return;
 		const allowed = Array.from(raw).filter((char) => isOtpCharAllowed(char, mode()));
+		if (raw.length > 0 && allowed.length === 0) return;
 		if (allowed.length > 1) {
 			const next = insert(index, allowed.join(''));
 			focusSlot(Math.min(next.length, maxLength() - 1));
@@ -226,6 +235,7 @@ export function InputOTP(props: ParentProps<InputOTPProps>) {
 			if (element === undefined || slots[index] === undefined || slots[index] === element) slots[index] = element;
 		},
 		setActiveIndex,
+		clearActiveIfOutside,
 		focusSlot,
 		input,
 		backspace,
@@ -237,12 +247,20 @@ export function InputOTP(props: ParentProps<InputOTPProps>) {
 		<InputOtpContext.Provider value={context}>
 			<div
 				{...rest}
+				ref={(element) => {
+					rootRef = element;
+					if (typeof local.ref === 'function') local.ref(element);
+				}}
 				id={baseId}
 				role="group"
 				aria-label={local['aria-label'] ?? 'One-time password'}
 				data-slot="input-otp"
 				data-disabled={disabled()}
-				class={[styles[inputOtpStyleKeys.root], local.containerClass, local.class].filter(Boolean).join(' ')}>
+				class={[styles[inputOtpStyleKeys.root], local.containerClass, local.class].filter(Boolean).join(' ')}
+				onFocusOut={(event) => {
+					invokeEventHandler(local.onFocusOut, event);
+					clearActiveIfOutside(event.relatedTarget);
+				}}>
 				{local.children}
 				<input {...HIDDEN_FORM_CONTROL_PROPS} ref={setFormControl} type="hidden" name={local.name} form={local.form} disabled={disabled()} value={value()} />
 			</div>
@@ -278,6 +296,7 @@ export function InputOTPSlot(props: ParentProps<InputOTPSlotProps>) {
 		'onKeyDown',
 		'onPaste',
 		'onFocus',
+		'onBlur',
 		'onCompositionStart',
 		'onCompositionEnd',
 		'autocomplete',
@@ -338,6 +357,10 @@ export function InputOTPSlot(props: ParentProps<InputOTPSlotProps>) {
 						context.setActiveIndex(declaredIndex());
 						event.currentTarget.select();
 					}
+				}}
+				onBlur={(event) => {
+					invokeEventHandler(inputLocal.onBlur, event);
+					context.clearActiveIfOutside(event.relatedTarget);
 				}}
 				onInput={(event) => {
 					invokeEventHandler(inputLocal.onInput, event);

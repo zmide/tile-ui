@@ -5,6 +5,7 @@ import styles from '@tile-ui/styles/scss/components/native-select.module.scss';
 
 export const NativeSelect = defineComponent({
 	name: 'NativeSelect',
+	inheritAttrs: false,
 	props: {
 		modelValue: { type: String, default: undefined },
 		defaultValue: { type: String, default: '' },
@@ -67,6 +68,7 @@ export const NativeSelect = defineComponent({
 
 export const NativeSelectOption = defineComponent({
 	name: 'NativeSelectOption',
+	inheritAttrs: false,
 	props: {
 		value: { type: String, default: undefined },
 		label: String,
@@ -91,6 +93,7 @@ export const NativeSelectOption = defineComponent({
 
 export const NativeSelectOptGroup = defineComponent({
 	name: 'NativeSelectOptGroup',
+	inheritAttrs: false,
 	props: {
 		label: String,
 		disabled: { type: Boolean, default: false },

@@ -98,18 +98,7 @@ const AlertDialogOverlay = React.forwardRef<HTMLDivElement, AlertDialogOverlayPr
 		return null;
 	}
 
-	return (
-		<div
-			ref={ref}
-			data-state={getAlertDialogState(context.open)}
-			className={`${styles[alertDialogStyleKeys.overlay]} ${className}`}
-			onClick={(event: React.MouseEvent<HTMLDivElement>) => {
-				onClick?.(event);
-				context.close();
-			}}
-			{...props}
-		/>
-	);
+	return <div ref={ref} data-state={getAlertDialogState(context.open)} className={`${styles[alertDialogStyleKeys.overlay]} ${className}`} onClick={onClick} {...props} />;
 });
 AlertDialogOverlay.displayName = 'AlertDialogOverlay';
 

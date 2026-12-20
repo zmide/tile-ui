@@ -26,8 +26,9 @@ interface ResizableContextValue {
 	setHandleElement: (token: number, element: HTMLDivElement) => void;
 	unregisterHandle: (token: number) => void;
 	panelSize: (token: number) => number;
+	snapshotSizes: () => number[];
 	handleState: (token: number) => { index: number; before?: PanelRecord; after?: PanelRecord; value: number; maximum: number };
-	resize: (index: number, delta: number) => void;
+	resize: (index: number, delta: number, baseSizes?: number[]) => void;
 	setHandleValue: (index: number, value: number) => void;
 }
 
@@ -197,11 +198,15 @@ export function ResizablePanelGroup(props: ParentProps<ResizablePanelGroupProps>
 		return { index, before, after, value, maximum };
 	}
 
-	function resize(index: number, delta: number) {
+	function snapshotSizes() {
+		return orderedPanels().map((record) => panelSize(record.token));
+	}
+
+	function resize(index: number, delta: number, baseSizes?: number[]) {
 		if (!Number.isFinite(delta)) return;
 		const records = orderedPanels();
 		if (!records[index] || !records[index + 1]) return;
-		const current = records.map((record) => panelSize(record.token));
+		const current = baseSizes && baseSizes.length === records.length ? baseSizes : records.map((record) => panelSize(record.token));
 		const next = computeResizableSizes(current, index, delta);
 		setSizes(new Map(records.map((record, itemIndex) => [record.token, next[itemIndex]])));
 	}
@@ -280,6 +285,7 @@ export function ResizablePanelGroup(props: ParentProps<ResizablePanelGroupProps>
 		setHandleElement,
 		unregisterHandle,
 		panelSize,
+		snapshotSizes,
 		handleState,
 		resize,
 		setHandleValue,
@@ -358,7 +364,7 @@ export function ResizableHandle(props: ParentProps<ResizableHandleProps>) {
 	let handle: HTMLDivElement | undefined;
 	let activePointer: number | undefined;
 	let startCoordinate = 0;
-	let lastDelta = 0;
+	let startSizes: number[] | undefined;
 	let totalSize = 0;
 	let cursorSession: symbol | undefined;
 	let fallbackListening = false;
@@ -407,6 +413,7 @@ export function ResizableHandle(props: ParentProps<ResizableHandleProps>) {
 	function finishDrag(pointerId: number, release: boolean) {
 		if (activePointer !== pointerId) return;
 		activePointer = undefined;
+		startSizes = undefined;
 		setDragging(false);
 		removeFallbackListeners();
 		restoreCursor();
@@ -418,8 +425,7 @@ export function ResizableHandle(props: ParentProps<ResizableHandleProps>) {
 		const coordinate = context.direction() === 'horizontal' ? event.clientX : event.clientY;
 		if (!Number.isFinite(coordinate)) return;
 		const delta = totalSize > 0 ? ((coordinate - startCoordinate) / totalSize) * 100 : 0;
-		context.resize(context.handleState(token).index, delta - lastDelta);
-		lastDelta = delta;
+		context.resize(context.handleState(token).index, delta, startSizes);
 	}
 
 	function handleFallbackMove(event: PointerEvent) {
@@ -517,7 +523,7 @@ export function ResizableHandle(props: ParentProps<ResizableHandleProps>) {
 				const rect = container.getBoundingClientRect();
 				totalSize = context.direction() === 'horizontal' ? rect.width : rect.height;
 				startCoordinate = context.direction() === 'horizontal' ? event.clientX : event.clientY;
-				lastDelta = 0;
+				startSizes = context.snapshotSizes();
 				activePointer = event.pointerId;
 				setDragging(true);
 				cursorSession = acquireDocumentCursor(handle.ownerDocument, getResizableDirectionCursor(context.direction()));

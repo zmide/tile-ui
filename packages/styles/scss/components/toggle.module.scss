@@ -58,7 +58,7 @@
 		background-color: transparent;
 
 		&[data-state='on'] {
-			background-color: var(--tile-toggle-selected-background, transparent);
+			background-color: var(--tile-toggle-selected-background, #{$accent});
 		}
 	}
 

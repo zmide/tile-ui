@@ -7,9 +7,11 @@ interface ResizableContextValue {
 	direction: Ref<ResizableDirection>;
 	containerRef: Ref<HTMLElement | null>;
 	getSize: (index: number) => number;
+	getSizes: () => number[];
 	registerPanel: () => number;
 	registerHandle: () => number;
 	resize: (index: number, delta: number) => void;
+	resizeFrom: (startSizes: number[], index: number, delta: number) => void;
 }
 
 const ResizableContextKey: InjectionKey<ResizableContextValue> = Symbol('tile-resizable');
@@ -99,15 +101,22 @@ export const ResizablePanelGroup = defineComponent({
 			return sizes.value[index] ?? 100 / Math.max(panelCount.value, 1);
 		}
 
-		function resize(index: number, delta: number) {
+		function getSizes() {
 			const total = Math.max(panelCount.value, 2);
-			const current = Array.from({ length: total }, (_item, itemIndex) => sizes.value[itemIndex] ?? 100 / total);
-			sizes.value = computeResizableSizes(current, index, delta);
+			return Array.from({ length: total }, (_item, itemIndex) => sizes.value[itemIndex] ?? 100 / total);
+		}
+
+		function resize(index: number, delta: number) {
+			sizes.value = computeResizableSizes(getSizes(), index, delta);
+		}
+
+		function resizeFrom(startSizes: number[], index: number, delta: number) {
+			sizes.value = computeResizableSizes(startSizes, index, delta);
 		}
 
 		const direction = computed(() => props.direction);
 
-		provide(ResizableContextKey, { direction, containerRef, getSize, registerPanel, registerHandle, resize });
+		provide(ResizableContextKey, { direction, containerRef, getSize, getSizes, registerPanel, registerHandle, resize, resizeFrom });
 
 		return () =>
 			h(
@@ -152,7 +161,7 @@ export const ResizableHandle = defineComponent({
 		withHandle: { type: Boolean, default: false },
 	},
 	setup(props, { slots, attrs }) {
-		const { direction, containerRef, registerHandle, resize } = useResizable();
+		const { direction, containerRef, getSizes, registerHandle, resize, resizeFrom } = useResizable();
 		const index = registerHandle();
 		const dragging = ref(false);
 		let cleanupDrag: (() => void) | null = null;
@@ -178,18 +187,16 @@ export const ResizableHandle = defineComponent({
 			const rect = container.getBoundingClientRect();
 			const total = dir === 'horizontal' ? rect.width : rect.height;
 			const startCoord = dir === 'horizontal' ? event.clientX : event.clientY;
+			const startSizes = getSizes();
 			const previousCursor = document.body.style.cursor;
-			let lastDeltaPercent = 0;
 
 			dragging.value = true;
 			document.body.style.cursor = getResizableDirectionCursor(dir);
 
 			function handlePointerMove(moveEvent: PointerEvent) {
 				const coord = dir === 'horizontal' ? moveEvent.clientX : moveEvent.clientY;
-				const deltaPercent = total > 0 ? ((coord - startCoord) / total) * 100 : 0;
-				const step = deltaPercent - lastDeltaPercent;
-				resize(index, step);
-				lastDeltaPercent = deltaPercent;
+				const totalDeltaPercent = total > 0 ? ((coord - startCoord) / total) * 100 : 0;
+				resizeFrom(startSizes, index, totalDeltaPercent);
 			}
 
 			function handlePointerUp() {

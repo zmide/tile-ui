@@ -16,8 +16,8 @@ export default defineComponent({
 					step={1}>
 					<SliderTrack>
 						<SliderRange />
-						<SliderThumb aria-label="Volume" />
 					</SliderTrack>
+					<SliderThumb aria-label="Volume" />
 				</Slider>
 				<p class="component-preview__text">
 					Value:

@@ -385,8 +385,10 @@ export const SheetContent = defineComponent({
 			}
 
 			const userClass = attrs.class;
+			const userStyle = attrs.style;
 			const contentAttrs = { ...attrs };
 			delete contentAttrs.class;
+			delete contentAttrs.style;
 
 			return h(Teleport, { to: portalContainer.value }, [
 				h('div', {
@@ -406,10 +408,13 @@ export const SheetContent = defineComponent({
 						tabindex: -1,
 						'data-state': getSheetState(context.value.open),
 						'data-side': props.side,
-						style: {
-							transform: isVisible.value ? undefined : getSheetTranslateStyle(props.side),
-							opacity: isVisible.value ? undefined : 0,
-						},
+						style: [
+							userStyle,
+							{
+								transform: isVisible.value ? undefined : getSheetTranslateStyle(props.side),
+								opacity: isVisible.value ? undefined : 0,
+							},
+						],
 						class: [styles[sheetStyleKeys.content], userClass],
 					},
 					contentChildren,

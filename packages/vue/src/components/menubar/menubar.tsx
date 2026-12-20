@@ -8,6 +8,7 @@ import {
 	onMounted,
 	provide,
 	ref,
+	shallowRef,
 	useId,
 	watch,
 	Teleport,
@@ -21,9 +22,17 @@ import type { MenubarAlign, MenubarSide } from '@tile-ui/core';
 import { PortalProvider, usePortalContainer, type PortalContainer } from '../portal';
 import styles from '@tile-ui/styles/scss/components/menubar.module.scss';
 
+interface MenubarMenuEntry {
+	value: ComputedRef<string>;
+	triggerRef: Ref<HTMLElement | null>;
+}
+
 interface MenubarContextValue {
 	activeValue: string | undefined;
 	setActiveValue: (value: string | undefined) => void;
+	registerMenu: (entry: MenubarMenuEntry) => void;
+	unregisterMenu: (entry: MenubarMenuEntry) => void;
+	navigateMenu: (currentValue: string, direction: 1 | -1, openNext: boolean) => void;
 }
 
 type MenubarContext = ComputedRef<MenubarContextValue>;
@@ -45,6 +54,7 @@ const MenubarMenuContextKey: InjectionKey<MenubarMenuContext> = Symbol('tile-men
 interface MenubarContentContextValue {
 	itemsRef: Ref<HTMLElement[]>;
 	close: () => void;
+	highlightItem: (element: HTMLElement) => void;
 }
 
 type MenubarContentContext = ComputedRef<MenubarContentContextValue>;
@@ -176,6 +186,7 @@ export const Menubar = defineComponent({
 	setup(props, { emit, slots, attrs }) {
 		const internalValue = ref(props.defaultValue);
 		const activeValue = computed(() => (props.value !== undefined ? props.value : internalValue.value));
+		const menus = shallowRef<MenubarMenuEntry[]>([]);
 
 		function setActiveValue(next: string | undefined) {
 			if (props.value === undefined) {
@@ -184,11 +195,64 @@ export const Menubar = defineComponent({
 			emit('update:value', next);
 		}
 
-		const context = computed<MenubarContextValue>(() => ({ activeValue: activeValue.value, setActiveValue }));
+		function registerMenu(entry: MenubarMenuEntry) {
+			if (!menus.value.includes(entry)) {
+				menus.value = [...menus.value, entry];
+			}
+		}
+
+		function unregisterMenu(entry: MenubarMenuEntry) {
+			menus.value = menus.value.filter((item) => item !== entry);
+		}
+
+		function getOrderedEnabledMenus(): MenubarMenuEntry[] {
+			return menus.value
+				.filter((entry) => {
+					const trigger = entry.triggerRef.value;
+					if (!trigger) {
+						return true;
+					}
+					return trigger.getAttribute('data-disabled') !== 'true' && !(trigger as HTMLButtonElement).disabled;
+				})
+				.sort((a, b) => {
+					const elA = a.triggerRef.value;
+					const elB = b.triggerRef.value;
+					if (!elA || !elB || elA === elB) {
+						return 0;
+					}
+					const pos = elA.compareDocumentPosition(elB);
+					return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+				});
+		}
+
+		function navigateMenu(currentValue: string, direction: 1 | -1, openNext: boolean) {
+			const enabled = getOrderedEnabledMenus();
+			if (enabled.length <= 1) {
+				return;
+			}
+			const currentIndex = enabled.findIndex((entry) => entry.value.value === currentValue);
+			const nextIndex = currentIndex < 0 ? 0 : (currentIndex + direction + enabled.length) % enabled.length;
+			const nextEntry = enabled[nextIndex];
+			if (!nextEntry) {
+				return;
+			}
+			nextEntry.triggerRef.value?.focus();
+			if (openNext) {
+				setActiveValue(nextEntry.value.value);
+			}
+		}
+
+		const context = computed<MenubarContextValue>(() => ({
+			activeValue: activeValue.value,
+			setActiveValue,
+			registerMenu,
+			unregisterMenu,
+			navigateMenu,
+		}));
 
 		provide(MenubarContextKey, context);
 
-		return () => h('div', { ...attrs, class: [styles[menubarStyleKeys.root], attrs.class] }, slots.default?.());
+		return () => h('div', { ...attrs, role: 'menubar', class: [styles[menubarStyleKeys.root], attrs.class] }, slots.default?.());
 	},
 });
 
@@ -212,6 +276,15 @@ export const MenubarMenu = defineComponent({
 		const triggerRef = ref<HTMLElement | null>(null);
 		const contentId = `tile-menubar-${useId()}`;
 		const open = computed(() => context.value.activeValue === props.value);
+
+		const entry: MenubarMenuEntry = {
+			value: computed(() => props.value),
+			triggerRef,
+		};
+		context.value.registerMenu(entry);
+		onBeforeUnmount(() => {
+			context.value.unregisterMenu(entry);
+		});
 
 		function setOpen(next: boolean) {
 			context.value.setActiveValue(next ? props.value : undefined);
@@ -238,10 +311,11 @@ export const MenubarTrigger = defineComponent({
 		disabled: { type: Boolean, default: false },
 	},
 	setup(props, { slots, attrs }) {
+		const menubar = useMenubarContext();
 		const context = useMenubarMenuContext();
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented || props.disabled) {
 				return;
 			}
 			context.value.setOpen(!context.value.open);
@@ -249,6 +323,16 @@ export const MenubarTrigger = defineComponent({
 
 		function handleKeyDown(event: KeyboardEvent) {
 			if (event.defaultPrevented || props.disabled) {
+				return;
+			}
+			if (event.key === 'ArrowRight') {
+				event.preventDefault();
+				menubar.value.navigateMenu(context.value.value, 1, menubar.value.activeValue !== undefined);
+				return;
+			}
+			if (event.key === 'ArrowLeft') {
+				event.preventDefault();
+				menubar.value.navigateMenu(context.value.value, -1, menubar.value.activeValue !== undefined);
 				return;
 			}
 			if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -260,19 +344,19 @@ export const MenubarTrigger = defineComponent({
 		return () =>
 			h(
 				'button',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: context.value.triggerRef,
 					type: 'button',
+					role: 'menuitem',
 					'aria-haspopup': 'menu',
 					'aria-expanded': context.value.open,
 					'aria-controls': context.value.contentId,
 					'data-state': getMenubarState(context.value.open),
 					'data-disabled': props.disabled,
-					class: [styles[menubarStyleKeys.trigger], attrs.class],
+					class: styles[menubarStyleKeys.trigger],
 					onClick: handleClick,
 					onKeydown: handleKeyDown,
-				},
+				}),
 				slots.default?.(),
 			);
 	},
@@ -280,6 +364,7 @@ export const MenubarTrigger = defineComponent({
 
 function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 	interface ContentContext {
+		value?: string;
 		open: boolean;
 		setOpen: (open: boolean) => void;
 		triggerRef: Ref<HTMLElement | null>;
@@ -298,19 +383,40 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 		},
 		setup(props, { slots, attrs }) {
 			const portalContainer = usePortalContainer(() => props.container);
+			const menubar = isSub ? null : useMenubarContext();
 			const context = (isSub ? useMenubarSubContext() : useMenubarMenuContext()) as ComputedRef<ContentContext>;
 			const contentRef = ref<HTMLElement | null>(null);
 			const itemsRef = ref<HTMLElement[]>([]);
 			const position = ref<{ top: number; left: number } | null>(null);
 
+			function highlightItem(element: HTMLElement) {
+				if (element.getAttribute('data-highlighted') === 'true') {
+					return;
+				}
+				itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
+				element.setAttribute('data-highlighted', 'true');
+			}
+
 			const contentContext = computed<MenubarContentContextValue>(() => ({
 				itemsRef,
-				close: () => context.value.setOpen(false),
+				close: () => {
+					context.value.setOpen(false);
+					context.value.triggerRef.value?.focus();
+				},
+				highlightItem,
 			}));
 
 			provide(MenubarContentContextKey, contentContext);
 
 			let disposeDocListeners: (() => void) | null = null;
+			let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+			function clearFocusTimer() {
+				if (focusTimer !== null) {
+					clearTimeout(focusTimer);
+					focusTimer = null;
+				}
+			}
 
 			function updatePosition() {
 				const trigger = context.value.triggerRef.value;
@@ -335,17 +441,40 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 			function highlightFirst() {
 				const items = itemsRef.value.filter((item) => item.getAttribute('data-disabled') !== 'true');
 				itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
-				if (items.length === 0) {
+				const target = items[0] ?? contentRef.value;
+				if (!target) {
 					return;
 				}
-				items[0].setAttribute('data-highlighted', 'true');
-				items[0].focus();
+				if (target !== contentRef.value) {
+					target.setAttribute('data-highlighted', 'true');
+				}
+				target.focus();
+			}
+
+			function focusFirstItemWhenVisible() {
+				clearFocusTimer();
+				const deadline = Date.now() + 300;
+				const tryFocus = () => {
+					focusTimer = null;
+					if (!context.value.open) {
+						return;
+					}
+					const target = itemsRef.value.find((item) => item.getAttribute('data-disabled') !== 'true') ?? contentRef.value;
+					if (target && getComputedStyle(target).visibility !== 'hidden') {
+						highlightFirst();
+						return;
+					}
+					if (Date.now() < deadline) {
+						focusTimer = setTimeout(tryFocus, 20);
+					}
+				};
+				tryFocus();
 			}
 
 			function handleOpen() {
 				handleClose();
 				updatePosition();
-				highlightFirst();
+				focusFirstItemWhenVisible();
 				window.addEventListener('resize', updatePosition);
 				document.addEventListener('scroll', updatePosition, true);
 
@@ -370,6 +499,7 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 			}
 
 			function handleClose() {
+				clearFocusTimer();
 				window.removeEventListener('resize', updatePosition);
 				document.removeEventListener('scroll', updatePosition, true);
 				disposeDocListeners?.();
@@ -406,6 +536,9 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 			onBeforeUnmount(handleClose);
 
 			function handleKeyDown(event: KeyboardEvent) {
+				if (event.defaultPrevented) {
+					return;
+				}
 				const items = itemsRef.value.filter((item) => item.getAttribute('data-disabled') !== 'true');
 
 				if (event.key === 'Escape' || (isSub && event.key === 'ArrowLeft')) {
@@ -413,6 +546,19 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 					context.value.setOpen(false);
 					context.value.triggerRef.value?.focus();
 					return;
+				}
+
+				if (!isSub && menubar && context.value.value !== undefined) {
+					if (event.key === 'ArrowRight') {
+						event.preventDefault();
+						menubar.value.navigateMenu(context.value.value, 1, true);
+						return;
+					}
+					if (event.key === 'ArrowLeft') {
+						event.preventDefault();
+						menubar.value.navigateMenu(context.value.value, -1, true);
+						return;
+					}
 				}
 
 				if (items.length === 0) {
@@ -544,6 +690,13 @@ export const MenubarItem = defineComponent({
 			context.value.close();
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
@@ -556,6 +709,7 @@ export const MenubarItem = defineComponent({
 					'data-disabled': props.disabled,
 					class: styles[menubarStyleKeys.item],
 					onClick: handleClick,
+					onPointermove: handlePointerMove,
 				}),
 				slots.default?.(),
 			);
@@ -587,8 +741,8 @@ export const MenubarCheckboxItem = defineComponent({
 			context.value.itemsRef.value = context.value.itemsRef.value.filter((item) => item !== itemRef.value);
 		});
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			const next = !isChecked.value;
@@ -598,20 +752,27 @@ export const MenubarCheckboxItem = defineComponent({
 			emit('update:checked', next);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemcheckbox',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getMenubarCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[menubarStyleKeys.checkboxItem], attrs.class],
+					class: styles[menubarStyleKeys.checkboxItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[menubarStyleKeys.indicator] }, [isChecked.value ? menubarCheckIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -667,27 +828,34 @@ export const MenubarRadioItem = defineComponent({
 			context.value.itemsRef.value = context.value.itemsRef.value.filter((item) => item !== itemRef.value);
 		});
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			group.value.setValue(props.value);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemradio',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getMenubarCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[menubarStyleKeys.radioItem], attrs.class],
+					class: styles[menubarStyleKeys.radioItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[menubarStyleKeys.indicator] }, [isChecked.value ? menubarRadioIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -771,11 +939,17 @@ export const MenubarSubTrigger = defineComponent({
 			}
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: setRef,
 					role: 'menuitem',
 					tabindex: -1,
@@ -784,11 +958,12 @@ export const MenubarSubTrigger = defineComponent({
 					'data-state': getMenubarState(sub.value.open),
 					'data-inset': props.inset,
 					'data-disabled': props.disabled,
-					class: [styles[menubarStyleKeys.subTrigger], attrs.class],
+					class: styles[menubarStyleKeys.subTrigger],
 					onMouseenter: handleMouseEnter,
+					onPointermove: handlePointerMove,
 					onClick: handleClick,
 					onKeydown: handleKeyDown,
-				},
+				}),
 				[...(slots.default?.() ?? []), menubarChevronIcon()],
 			);
 	},

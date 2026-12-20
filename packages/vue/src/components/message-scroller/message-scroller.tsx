@@ -1,12 +1,16 @@
-import { defineComponent, h, inject, mergeProps, onBeforeUnmount, provide, ref, type InjectionKey, type PropType, type Ref } from 'vue';
+import { defineComponent, h, inject, mergeProps, onBeforeUnmount, onMounted, provide, ref, watch, type InjectionKey, type PropType, type Ref } from 'vue';
 import { getMessageScrollerButtonStyleKeys, isScrollerNearBottom, messageScrollerStyleKeys, scrollScrollerToEnd, scrollScrollerToStart } from '@tile-ui/core';
 import type { MessageScrollerDirection } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/message-scroller.module.scss';
+
+const SCROLL_THRESHOLD = 80;
 
 interface MessageScrollerContext {
 	viewportRef: Ref<HTMLElement | null>;
 	contentRef: Ref<HTMLElement | null>;
 	buttonActive: Ref<boolean>;
+	canScrollStart: Ref<boolean>;
+	canScrollEnd: Ref<boolean>;
 	scrollable: Ref<boolean>;
 	registerViewport: (element: HTMLElement | null) => void;
 	registerContent: (element: HTMLElement | null) => void;
@@ -32,18 +36,27 @@ export const MessageScrollerProvider = defineComponent({
 		const contentRef = ref<HTMLElement | null>(null);
 		const stickToBottom = ref(true);
 		const buttonActive = ref(false);
+		const canScrollStart = ref(false);
+		const canScrollEnd = ref(false);
 		const scrollable = ref(false);
 		let observer: ResizeObserver | null = null;
 
 		function updateScrollState(viewport: HTMLElement) {
 			const isScrollable = viewport.scrollHeight > viewport.clientHeight;
-			const nearBottom = isScrollerNearBottom(viewport);
+			const nearBottom = isScrollerNearBottom(viewport, SCROLL_THRESHOLD);
+			const nextCanScrollStart = isScrollable && viewport.scrollTop > SCROLL_THRESHOLD;
+			const nextCanScrollEnd = isScrollable && !nearBottom;
 			stickToBottom.value = nearBottom;
 			scrollable.value = isScrollable;
-			buttonActive.value = isScrollable && !nearBottom;
+			canScrollStart.value = nextCanScrollStart;
+			canScrollEnd.value = nextCanScrollEnd;
+			buttonActive.value = nextCanScrollEnd;
 		}
 
 		function registerViewport(element: HTMLElement | null) {
+			if (viewportRef.value === element) {
+				return;
+			}
 			viewportRef.value = element;
 			if (element) {
 				updateScrollState(element);
@@ -51,6 +64,9 @@ export const MessageScrollerProvider = defineComponent({
 		}
 
 		function registerContent(element: HTMLElement | null) {
+			if (contentRef.value === element) {
+				return;
+			}
 			contentRef.value = element;
 			observer?.disconnect();
 			observer = null;
@@ -66,6 +82,9 @@ export const MessageScrollerProvider = defineComponent({
 					updateScrollState(viewport);
 				});
 				observer.observe(element);
+			}
+			if (viewportRef.value) {
+				updateScrollState(viewportRef.value);
 			}
 		}
 
@@ -83,6 +102,7 @@ export const MessageScrollerProvider = defineComponent({
 			}
 			stickToBottom.value = true;
 			scrollScrollerToEnd(viewport, behavior);
+			canScrollEnd.value = false;
 			buttonActive.value = false;
 		}
 
@@ -93,12 +113,31 @@ export const MessageScrollerProvider = defineComponent({
 			}
 			stickToBottom.value = false;
 			scrollScrollerToStart(viewport, behavior);
+			canScrollStart.value = false;
 		}
+
+		watch(
+			[viewportRef, contentRef],
+			([viewport]) => {
+				if (viewport) {
+					updateScrollState(viewport);
+				}
+			},
+			{ flush: 'post' },
+		);
+
+		onMounted(() => {
+			if (viewportRef.value) {
+				updateScrollState(viewportRef.value);
+			}
+		});
 
 		provide(MessageScrollerContextKey, {
 			viewportRef,
 			contentRef,
 			buttonActive,
+			canScrollStart,
+			canScrollEnd,
 			scrollable,
 			registerViewport,
 			registerContent,
@@ -218,7 +257,14 @@ export const MessageScrollerButton = defineComponent({
 	setup(props, { slots, attrs }) {
 		const context = useMessageScrollerContext();
 
-		function handleClick() {
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
+			const active = props.direction === 'start' ? context.canScrollStart.value : context.canScrollEnd.value;
+			if (!active) {
+				return;
+			}
 			if (props.direction === 'end') {
 				context.scrollToEnd();
 			} else {
@@ -228,14 +274,18 @@ export const MessageScrollerButton = defineComponent({
 
 		return () => {
 			const styleKeys = getMessageScrollerButtonStyleKeys(props.direction);
+			const active = props.direction === 'start' ? context.canScrollStart.value : context.canScrollEnd.value;
 
 			return h(
 				'button',
 				mergeProps(attrs, {
 					type: 'button',
+					disabled: !active,
+					tabindex: active ? undefined : -1,
+					'aria-hidden': active ? undefined : 'true',
 					'data-slot': 'message-scroller-button',
 					'data-direction': props.direction,
-					'data-active': context.buttonActive.value ? 'true' : 'false',
+					'data-active': active ? 'true' : 'false',
 					'aria-label': props.direction === 'end' ? 'Scroll to end' : 'Scroll to start',
 					class: [styles[styleKeys.base], styles[styleKeys.direction]],
 					onClick: handleClick,

@@ -52,6 +52,14 @@ function useContextMenuContentContext(): ContextMenuContentContextValue {
 	return context;
 }
 
+function highlightContextMenuItem(itemsRef: React.RefObject<HTMLElement[]>, element: HTMLElement | null) {
+	if (!element || element.getAttribute('data-highlighted') === 'true') {
+		return;
+	}
+	itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
+	element.setAttribute('data-highlighted', 'true');
+}
+
 interface ContextMenuSubContextValue {
 	open: boolean;
 	setOpen: (open: boolean) => void;
@@ -448,7 +456,7 @@ ContextMenuShortcut.displayName = 'ContextMenuShortcut';
 export interface ContextMenuItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, ContextMenuItemBaseProps {}
 
 const ContextMenuItem = React.forwardRef<HTMLDivElement, ContextMenuItemProps>(
-	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, children, ...props }, ref) => {
+	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, onPointerMove, children, ...props }, ref) => {
 		const { itemsRef, close } = useContextMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 
@@ -481,9 +489,27 @@ const ContextMenuItem = React.forwardRef<HTMLDivElement, ContextMenuItemProps>(
 			close();
 		}
 
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightContextMenuItem(itemsRef, itemRef.current);
+		}
+
 		const classes = [styles[contextMenuStyleKeys.item], className].filter(Boolean).join(' ');
 		return (
-			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
+			<div
+				ref={setRef}
+				role="menuitem"
+				tabIndex={-1}
+				data-inset={inset}
+				data-variant={variant}
+				data-disabled={disabled}
+				className={classes}
+				{...props}
+				onClick={handleClick}
+				onPointerMove={handlePointerMove}>
 				{children}
 			</div>
 		);
@@ -494,7 +520,7 @@ ContextMenuItem.displayName = 'ContextMenuItem';
 export interface ContextMenuCheckboxItemProps extends React.HTMLAttributes<HTMLDivElement>, ContextMenuCheckboxItemBaseProps {}
 
 const ContextMenuCheckboxItem = React.forwardRef<HTMLDivElement, ContextMenuCheckboxItemProps>(
-	({ className = '', checked, defaultChecked = false, onCheckedChange, disabled = false, children, ...props }, ref) => {
+	({ className = '', checked, defaultChecked = false, onCheckedChange, disabled = false, onClick, onPointerMove, children, ...props }, ref) => {
 		const { itemsRef } = useContextMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 		const [internalChecked, setInternalChecked] = useState(defaultChecked);
@@ -520,8 +546,9 @@ const ContextMenuCheckboxItem = React.forwardRef<HTMLDivElement, ContextMenuChec
 			}
 		}
 
-		function handleClick() {
-			if (disabled) {
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			const next = !isChecked;
@@ -529,6 +556,14 @@ const ContextMenuCheckboxItem = React.forwardRef<HTMLDivElement, ContextMenuChec
 				setInternalChecked(next);
 			}
 			onCheckedChange?.(next);
+		}
+
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightContextMenuItem(itemsRef, itemRef.current);
 		}
 
 		const classes = [styles[contextMenuStyleKeys.checkboxItem], className].filter(Boolean).join(' ');
@@ -542,6 +577,7 @@ const ContextMenuCheckboxItem = React.forwardRef<HTMLDivElement, ContextMenuChec
 				data-disabled={disabled}
 				className={classes}
 				onClick={handleClick}
+				onPointerMove={handlePointerMove}
 				{...props}>
 				<span className={styles[contextMenuStyleKeys.indicator]}>{isChecked && <ContextMenuCheckIcon />}</span>
 				{children}
@@ -580,56 +616,68 @@ ContextMenuRadioGroup.displayName = 'ContextMenuRadioGroup';
 
 export interface ContextMenuRadioItemProps extends React.HTMLAttributes<HTMLDivElement>, ContextMenuRadioItemBaseProps {}
 
-const ContextMenuRadioItem = React.forwardRef<HTMLDivElement, ContextMenuRadioItemProps>(({ className = '', value, disabled = false, children, ...props }, ref) => {
-	const { itemsRef } = useContextMenuContentContext();
-	const { value: groupValue, setValue } = useContextMenuRadioGroupContext();
-	const itemRef = useRef<HTMLDivElement | null>(null);
-	const isChecked = groupValue === value;
+const ContextMenuRadioItem = React.forwardRef<HTMLDivElement, ContextMenuRadioItemProps>(
+	({ className = '', value, disabled = false, onClick, onPointerMove, children, ...props }, ref) => {
+		const { itemsRef } = useContextMenuContentContext();
+		const { value: groupValue, setValue } = useContextMenuRadioGroupContext();
+		const itemRef = useRef<HTMLDivElement | null>(null);
+		const isChecked = groupValue === value;
 
-	useEffect(() => {
-		const element = itemRef.current;
-		if (!element) {
-			return;
+		useEffect(() => {
+			const element = itemRef.current;
+			if (!element) {
+				return;
+			}
+			itemsRef.current.push(element);
+			return () => {
+				itemsRef.current = itemsRef.current.filter((item) => item !== element);
+			};
+		}, [itemsRef]);
+
+		function setRef(element: HTMLDivElement | null) {
+			itemRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-		itemsRef.current.push(element);
-		return () => {
-			itemsRef.current = itemsRef.current.filter((item) => item !== element);
-		};
-	}, [itemsRef]);
 
-	function setRef(element: HTMLDivElement | null) {
-		itemRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			setValue(value);
 		}
-	}
 
-	function handleClick() {
-		if (disabled) {
-			return;
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightContextMenuItem(itemsRef, itemRef.current);
 		}
-		setValue(value);
-	}
 
-	const classes = [styles[contextMenuStyleKeys.radioItem], className].filter(Boolean).join(' ');
-	return (
-		<div
-			ref={setRef}
-			role="menuitemradio"
-			tabIndex={-1}
-			aria-checked={isChecked}
-			data-checked={getContextMenuCheckState(isChecked)}
-			data-disabled={disabled}
-			className={classes}
-			onClick={handleClick}
-			{...props}>
-			<span className={styles[contextMenuStyleKeys.indicator]}>{isChecked && <ContextMenuRadioIcon />}</span>
-			{children}
-		</div>
-	);
-});
+		const classes = [styles[contextMenuStyleKeys.radioItem], className].filter(Boolean).join(' ');
+		return (
+			<div
+				ref={setRef}
+				role="menuitemradio"
+				tabIndex={-1}
+				aria-checked={isChecked}
+				data-checked={getContextMenuCheckState(isChecked)}
+				data-disabled={disabled}
+				className={classes}
+				onClick={handleClick}
+				onPointerMove={handlePointerMove}
+				{...props}>
+				<span className={styles[contextMenuStyleKeys.indicator]}>{isChecked && <ContextMenuRadioIcon />}</span>
+				{children}
+			</div>
+		);
+	},
+);
 ContextMenuRadioItem.displayName = 'ContextMenuRadioItem';
 
 export interface ContextMenuSubProps extends ContextMenuSubBaseProps {
@@ -657,78 +705,92 @@ ContextMenuSub.displayName = 'ContextMenuSub';
 
 export interface ContextMenuSubTriggerProps extends React.HTMLAttributes<HTMLDivElement>, ContextMenuSubTriggerBaseProps {}
 
-const ContextMenuSubTrigger = React.forwardRef<HTMLDivElement, ContextMenuSubTriggerProps>(({ className = '', inset = false, disabled = false, children, ...props }, ref) => {
-	const { itemsRef } = useContextMenuContentContext();
-	const { open, setOpen, triggerRef } = useContextMenuSubContext();
-	const itemRef = useRef<HTMLDivElement | null>(null);
+const ContextMenuSubTrigger = React.forwardRef<HTMLDivElement, ContextMenuSubTriggerProps>(
+	({ className = '', inset = false, disabled = false, onMouseEnter, onClick, onKeyDown, onPointerMove, children, ...props }, ref) => {
+		const { itemsRef } = useContextMenuContentContext();
+		const { open, setOpen, triggerRef } = useContextMenuSubContext();
+		const itemRef = useRef<HTMLDivElement | null>(null);
 
-	useEffect(() => {
-		const element = itemRef.current;
-		if (!element) {
-			return;
-		}
-		itemsRef.current.push(element);
-		return () => {
-			itemsRef.current = itemsRef.current.filter((item) => item !== element);
-		};
-	}, [itemsRef]);
+		useEffect(() => {
+			const element = itemRef.current;
+			if (!element) {
+				return;
+			}
+			itemsRef.current.push(element);
+			return () => {
+				itemsRef.current = itemsRef.current.filter((item) => item !== element);
+			};
+		}, [itemsRef]);
 
-	function setRef(element: HTMLDivElement | null) {
-		itemRef.current = element;
-		triggerRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
+		function setRef(element: HTMLDivElement | null) {
+			itemRef.current = element;
+			triggerRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-	}
 
-	function handleMouseEnter() {
-		if (disabled) {
-			return;
-		}
-		setOpen(true);
-	}
-
-	function handleClick() {
-		if (disabled) {
-			return;
-		}
-		setOpen(!open);
-	}
-
-	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-		if (disabled) {
-			return;
-		}
-		if (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
+		function handleMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
+			onMouseEnter?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
 			setOpen(true);
 		}
-	}
 
-	const state = getContextMenuState(open);
-	const classes = [styles[contextMenuStyleKeys.subTrigger], className].filter(Boolean).join(' ');
-	return (
-		<div
-			ref={setRef}
-			role="menuitem"
-			tabIndex={-1}
-			aria-haspopup="menu"
-			aria-expanded={open}
-			data-state={state}
-			data-inset={inset}
-			data-disabled={disabled}
-			className={classes}
-			onMouseEnter={handleMouseEnter}
-			onClick={handleClick}
-			onKeyDown={handleKeyDown}
-			{...props}>
-			{children}
-			<ContextMenuChevronIcon />
-		</div>
-	);
-});
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			setOpen(!open);
+		}
+
+		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			if (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				setOpen(true);
+			}
+		}
+
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightContextMenuItem(itemsRef, itemRef.current);
+		}
+
+		const state = getContextMenuState(open);
+		const classes = [styles[contextMenuStyleKeys.subTrigger], className].filter(Boolean).join(' ');
+		return (
+			<div
+				ref={setRef}
+				role="menuitem"
+				tabIndex={-1}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				data-state={state}
+				data-inset={inset}
+				data-disabled={disabled}
+				className={classes}
+				onMouseEnter={handleMouseEnter}
+				onClick={handleClick}
+				onKeyDown={handleKeyDown}
+				onPointerMove={handlePointerMove}
+				{...props}>
+				{children}
+				<ContextMenuChevronIcon />
+			</div>
+		);
+	},
+);
 ContextMenuSubTrigger.displayName = 'ContextMenuSubTrigger';
 
 export interface ContextMenuSubContentProps extends React.HTMLAttributes<HTMLDivElement> {

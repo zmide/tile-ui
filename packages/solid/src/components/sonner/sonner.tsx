@@ -169,60 +169,61 @@ export function Toaster(props: ToasterProps) {
 
 	const resolvedTheme = () => resolveSonnerTheme(local.theme as SonnerTheme | undefined, prefersDark());
 	const positionToasts = (position: SonnerPosition) => toasts().filter((item) => (item.position ?? local.position ?? 'bottom-right') === position);
-	const lanes = (
-		<For each={positions}>
-			{(position) => {
-				const styleKeys = getSonnerPositionStyleKeys(position);
-				const list = () => positionToasts(position);
-				return (
-					<div
-						data-slot="toaster"
-						data-position={position}
-						data-theme={resolvedTheme()}
-						data-rich-colors={local.richColors ? 'true' : undefined}
-						hidden={list().length === 0}
-						class={`${styles[styleKeys.base]} ${styles[styleKeys.position]} ${resolvedTheme() ?? ''}`}>
-						<For each={list()}>
-							{(item) => (
-								<div
-									role={toastRole(item.type)}
-									aria-live={toastRole(item.type) === 'alert' ? 'assertive' : 'polite'}
-									aria-atomic="true"
-									data-slot="toast"
-									data-type={item.type}
-									data-dismissing={item.dismissing ? 'true' : undefined}
-									data-rich-colors={item.richColors === undefined ? undefined : item.richColors ? 'true' : 'false'}
-									class={styles[sonnerStyleKeys.toast]}>
-									<Show when={item.type !== 'default'}>
-										<div class={styles[sonnerStyleKeys.icon]}>
-											<ToastIcon type={item.type} />
-										</div>
-									</Show>
-									<div class={styles[sonnerStyleKeys.content]}>
-										<Show when={item.title !== undefined}>
-											<div class={styles[sonnerStyleKeys.title]}>{item.title}</div>
-										</Show>
-										<Show when={item.description !== undefined}>
-											<div class={styles[sonnerStyleKeys.description]}>{item.description}</div>
-										</Show>
-									</div>
-									<Show when={(local.closeButton ?? true) && item.dismissible !== false}>
-										<button type="button" aria-label="关闭" class={styles[sonnerStyleKeys.close]} onClick={() => toast.dismiss(item.id)}>
-											<CloseIcon />
-										</button>
-									</Show>
-								</div>
-							)}
-						</For>
-					</div>
-				);
-			}}
-		</For>
-	);
 
 	return (
 		<div {...rest} data-slot="toaster-root" data-theme={resolvedTheme()} class={local.class}>
-			{isServer || activeToasterOwner() !== durationOwner ? null : <Portal>{lanes}</Portal>}
+			<Show when={!isServer && activeToasterOwner() === durationOwner}>
+				<Portal>
+					<For each={positions}>
+						{(position) => {
+							const styleKeys = getSonnerPositionStyleKeys(position);
+							const list = () => positionToasts(position);
+							return (
+								<div
+									data-slot="toaster"
+									data-position={position}
+									data-theme={resolvedTheme()}
+									data-rich-colors={local.richColors ? 'true' : undefined}
+									hidden={list().length === 0}
+									class={`${styles[styleKeys.base]} ${styles[styleKeys.position]} ${resolvedTheme() ?? ''}`}>
+									<For each={list()}>
+										{(item) => (
+											<div
+												role={toastRole(item.type)}
+												aria-live={toastRole(item.type) === 'alert' ? 'assertive' : 'polite'}
+												aria-atomic="true"
+												data-slot="toast"
+												data-type={item.type}
+												data-dismissing={item.dismissing ? 'true' : undefined}
+												data-rich-colors={item.richColors === undefined ? undefined : item.richColors ? 'true' : 'false'}
+												class={styles[sonnerStyleKeys.toast]}>
+												<Show when={item.type !== 'default'}>
+													<div class={styles[sonnerStyleKeys.icon]}>
+														<ToastIcon type={item.type} />
+													</div>
+												</Show>
+												<div class={styles[sonnerStyleKeys.content]}>
+													<Show when={item.title !== undefined}>
+														<div class={styles[sonnerStyleKeys.title]}>{item.title}</div>
+													</Show>
+													<Show when={item.description !== undefined}>
+														<div class={styles[sonnerStyleKeys.description]}>{item.description}</div>
+													</Show>
+												</div>
+												<Show when={(local.closeButton ?? true) && item.dismissible !== false}>
+													<button type="button" aria-label="关闭" class={styles[sonnerStyleKeys.close]} onClick={() => toast.dismiss(item.id)}>
+														<CloseIcon />
+													</button>
+												</Show>
+											</div>
+										)}
+									</For>
+								</div>
+							);
+						}}
+					</For>
+				</Portal>
+			</Show>
 		</div>
 	);
 }

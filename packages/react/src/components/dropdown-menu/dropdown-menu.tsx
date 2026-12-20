@@ -51,6 +51,14 @@ function useDropdownMenuContentContext(): DropdownMenuContentContextValue {
 	return context;
 }
 
+function highlightDropdownMenuItem(itemsRef: React.RefObject<HTMLElement[]>, element: HTMLElement | null) {
+	if (!element || element.getAttribute('data-highlighted') === 'true') {
+		return;
+	}
+	itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
+	element.setAttribute('data-highlighted', 'true');
+}
+
 interface DropdownMenuSubContextValue {
 	open: boolean;
 	setOpen: (open: boolean) => void;
@@ -325,6 +333,7 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
 				if (event.key === 'Escape') {
 					event.preventDefault();
 					closeAll();
+					triggerRef.current?.focus();
 				}
 				return;
 			}
@@ -367,11 +376,16 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
 			}
 		}
 
+		const closeAndRestoreFocus = useCallback(() => {
+			closeAll();
+			triggerRef.current?.focus();
+		}, [closeAll, triggerRef]);
+
 		const state = getDropdownMenuState(open);
 		const classes = [styles[dropdownMenuStyleKeys.content], className].filter(Boolean).join(' ');
 
 		const content = (
-			<DropdownMenuContentContext.Provider value={{ itemsRef, close: closeAll }}>
+			<DropdownMenuContentContext.Provider value={{ itemsRef, close: closeAndRestoreFocus }}>
 				<div
 					ref={setRef}
 					id={contentId}
@@ -444,7 +458,7 @@ DropdownMenuShortcut.displayName = 'DropdownMenuShortcut';
 export interface DropdownMenuItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, DropdownMenuItemBaseProps {}
 
 const DropdownMenuItem = React.forwardRef<HTMLDivElement, DropdownMenuItemProps>(
-	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, children, ...props }, ref) => {
+	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, onPointerMove, children, ...props }, ref) => {
 		const { itemsRef, close } = useDropdownMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 
@@ -477,9 +491,27 @@ const DropdownMenuItem = React.forwardRef<HTMLDivElement, DropdownMenuItemProps>
 			close();
 		}
 
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightDropdownMenuItem(itemsRef, itemRef.current);
+		}
+
 		const classes = [styles[dropdownMenuStyleKeys.item], className].filter(Boolean).join(' ');
 		return (
-			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
+			<div
+				ref={setRef}
+				role="menuitem"
+				tabIndex={-1}
+				data-inset={inset}
+				data-variant={variant}
+				data-disabled={disabled}
+				className={classes}
+				{...props}
+				onClick={handleClick}
+				onPointerMove={handlePointerMove}>
 				{children}
 			</div>
 		);
@@ -490,7 +522,7 @@ DropdownMenuItem.displayName = 'DropdownMenuItem';
 export interface DropdownMenuCheckboxItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, DropdownMenuCheckboxItemBaseProps {}
 
 const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, DropdownMenuCheckboxItemProps>(
-	({ className = '', checked, defaultChecked = false, onCheckedChange, disabled = false, onSelect, children, ...props }, ref) => {
+	({ className = '', checked, defaultChecked = false, onCheckedChange, disabled = false, onSelect, onClick, onPointerMove, children, ...props }, ref) => {
 		const { itemsRef } = useDropdownMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 		const [internalChecked, setInternalChecked] = useState(defaultChecked);
@@ -517,7 +549,8 @@ const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, DropdownMenuCh
 		}
 
 		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-			if (disabled) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			const next = !isChecked;
@@ -526,6 +559,14 @@ const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, DropdownMenuCh
 			}
 			onCheckedChange?.(next);
 			onSelect?.(event.nativeEvent);
+		}
+
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightDropdownMenuItem(itemsRef, itemRef.current);
 		}
 
 		const classes = [styles[dropdownMenuStyleKeys.checkboxItem], className].filter(Boolean).join(' ');
@@ -539,6 +580,7 @@ const DropdownMenuCheckboxItem = React.forwardRef<HTMLDivElement, DropdownMenuCh
 				data-disabled={disabled}
 				className={classes}
 				onClick={handleClick}
+				onPointerMove={handlePointerMove}
 				{...props}>
 				<span className={styles[dropdownMenuStyleKeys.indicator]}>{isChecked && <DropdownMenuCheckIcon />}</span>
 				{children}
@@ -577,57 +619,69 @@ DropdownMenuRadioGroup.displayName = 'DropdownMenuRadioGroup';
 
 export interface DropdownMenuRadioItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, DropdownMenuRadioItemBaseProps {}
 
-const DropdownMenuRadioItem = React.forwardRef<HTMLDivElement, DropdownMenuRadioItemProps>(({ className = '', value, disabled = false, onSelect, children, ...props }, ref) => {
-	const { itemsRef } = useDropdownMenuContentContext();
-	const { value: groupValue, setValue } = useDropdownMenuRadioGroupContext();
-	const itemRef = useRef<HTMLDivElement | null>(null);
-	const isChecked = groupValue === value;
+const DropdownMenuRadioItem = React.forwardRef<HTMLDivElement, DropdownMenuRadioItemProps>(
+	({ className = '', value, disabled = false, onSelect, onClick, onPointerMove, children, ...props }, ref) => {
+		const { itemsRef } = useDropdownMenuContentContext();
+		const { value: groupValue, setValue } = useDropdownMenuRadioGroupContext();
+		const itemRef = useRef<HTMLDivElement | null>(null);
+		const isChecked = groupValue === value;
 
-	useEffect(() => {
-		const element = itemRef.current;
-		if (!element) {
-			return;
+		useEffect(() => {
+			const element = itemRef.current;
+			if (!element) {
+				return;
+			}
+			itemsRef.current.push(element);
+			return () => {
+				itemsRef.current = itemsRef.current.filter((item) => item !== element);
+			};
+		}, [itemsRef]);
+
+		function setRef(element: HTMLDivElement | null) {
+			itemRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-		itemsRef.current.push(element);
-		return () => {
-			itemsRef.current = itemsRef.current.filter((item) => item !== element);
-		};
-	}, [itemsRef]);
 
-	function setRef(element: HTMLDivElement | null) {
-		itemRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			setValue(value);
+			onSelect?.(event.nativeEvent);
 		}
-	}
 
-	function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-		if (disabled) {
-			return;
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightDropdownMenuItem(itemsRef, itemRef.current);
 		}
-		setValue(value);
-		onSelect?.(event.nativeEvent);
-	}
 
-	const classes = [styles[dropdownMenuStyleKeys.radioItem], className].filter(Boolean).join(' ');
-	return (
-		<div
-			ref={setRef}
-			role="menuitemradio"
-			tabIndex={-1}
-			aria-checked={isChecked}
-			data-checked={getDropdownMenuCheckState(isChecked)}
-			data-disabled={disabled}
-			className={classes}
-			onClick={handleClick}
-			{...props}>
-			<span className={styles[dropdownMenuStyleKeys.indicator]}>{isChecked && <DropdownMenuRadioIcon />}</span>
-			{children}
-		</div>
-	);
-});
+		const classes = [styles[dropdownMenuStyleKeys.radioItem], className].filter(Boolean).join(' ');
+		return (
+			<div
+				ref={setRef}
+				role="menuitemradio"
+				tabIndex={-1}
+				aria-checked={isChecked}
+				data-checked={getDropdownMenuCheckState(isChecked)}
+				data-disabled={disabled}
+				className={classes}
+				onClick={handleClick}
+				onPointerMove={handlePointerMove}
+				{...props}>
+				<span className={styles[dropdownMenuStyleKeys.indicator]}>{isChecked && <DropdownMenuRadioIcon />}</span>
+				{children}
+			</div>
+		);
+	},
+);
 DropdownMenuRadioItem.displayName = 'DropdownMenuRadioItem';
 
 export interface DropdownMenuSubProps extends DropdownMenuSubBaseProps {
@@ -655,78 +709,92 @@ DropdownMenuSub.displayName = 'DropdownMenuSub';
 
 export interface DropdownMenuSubTriggerProps extends React.HTMLAttributes<HTMLDivElement>, DropdownMenuSubTriggerBaseProps {}
 
-const DropdownMenuSubTrigger = React.forwardRef<HTMLDivElement, DropdownMenuSubTriggerProps>(({ className = '', inset = false, disabled = false, children, ...props }, ref) => {
-	const { itemsRef } = useDropdownMenuContentContext();
-	const { open, setOpen, triggerRef } = useDropdownMenuSubContext();
-	const itemRef = useRef<HTMLDivElement | null>(null);
+const DropdownMenuSubTrigger = React.forwardRef<HTMLDivElement, DropdownMenuSubTriggerProps>(
+	({ className = '', inset = false, disabled = false, onMouseEnter, onClick, onKeyDown, onPointerMove, children, ...props }, ref) => {
+		const { itemsRef } = useDropdownMenuContentContext();
+		const { open, setOpen, triggerRef } = useDropdownMenuSubContext();
+		const itemRef = useRef<HTMLDivElement | null>(null);
 
-	useEffect(() => {
-		const element = itemRef.current;
-		if (!element) {
-			return;
-		}
-		itemsRef.current.push(element);
-		return () => {
-			itemsRef.current = itemsRef.current.filter((item) => item !== element);
-		};
-	}, [itemsRef]);
+		useEffect(() => {
+			const element = itemRef.current;
+			if (!element) {
+				return;
+			}
+			itemsRef.current.push(element);
+			return () => {
+				itemsRef.current = itemsRef.current.filter((item) => item !== element);
+			};
+		}, [itemsRef]);
 
-	function setRef(element: HTMLDivElement | null) {
-		itemRef.current = element;
-		triggerRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
+		function setRef(element: HTMLDivElement | null) {
+			itemRef.current = element;
+			triggerRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-	}
 
-	function handleMouseEnter() {
-		if (disabled) {
-			return;
-		}
-		setOpen(true);
-	}
-
-	function handleClick() {
-		if (disabled) {
-			return;
-		}
-		setOpen(!open);
-	}
-
-	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-		if (disabled) {
-			return;
-		}
-		if (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ') {
-			event.preventDefault();
+		function handleMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
+			onMouseEnter?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
 			setOpen(true);
 		}
-	}
 
-	const state = getDropdownMenuState(open);
-	const classes = [styles[dropdownMenuStyleKeys.subTrigger], className].filter(Boolean).join(' ');
-	return (
-		<div
-			ref={setRef}
-			role="menuitem"
-			tabIndex={-1}
-			aria-haspopup="menu"
-			aria-expanded={open}
-			data-state={state}
-			data-inset={inset}
-			data-disabled={disabled}
-			className={classes}
-			onMouseEnter={handleMouseEnter}
-			onClick={handleClick}
-			onKeyDown={handleKeyDown}
-			{...props}>
-			{children}
-			<DropdownMenuChevronIcon />
-		</div>
-	);
-});
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			setOpen(!open);
+		}
+
+		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			if (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ') {
+				event.preventDefault();
+				setOpen(true);
+			}
+		}
+
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			highlightDropdownMenuItem(itemsRef, itemRef.current);
+		}
+
+		const state = getDropdownMenuState(open);
+		const classes = [styles[dropdownMenuStyleKeys.subTrigger], className].filter(Boolean).join(' ');
+		return (
+			<div
+				ref={setRef}
+				role="menuitem"
+				tabIndex={-1}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				data-state={state}
+				data-inset={inset}
+				data-disabled={disabled}
+				className={classes}
+				onMouseEnter={handleMouseEnter}
+				onClick={handleClick}
+				onKeyDown={handleKeyDown}
+				onPointerMove={handlePointerMove}
+				{...props}>
+				{children}
+				<DropdownMenuChevronIcon />
+			</div>
+		);
+	},
+);
 DropdownMenuSubTrigger.displayName = 'DropdownMenuSubTrigger';
 
 export interface DropdownMenuSubContentProps extends React.HTMLAttributes<HTMLDivElement>, DropdownMenuContentBaseProps {
@@ -736,6 +804,7 @@ export interface DropdownMenuSubContentProps extends React.HTMLAttributes<HTMLDi
 const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, DropdownMenuSubContentProps>(
 	({ className = '', side = 'right', align = 'start', sideOffset = 0, alignOffset = 0, container, style, onKeyDown, children, ...props }, ref) => {
 		const { open, setOpen, triggerRef } = useDropdownMenuSubContext();
+		const { closeAll, triggerRef: rootTriggerRef } = useDropdownMenuContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<DropdownMenuPosition | null>(null);
 		const contentRef = useRef<HTMLDivElement | null>(null);
@@ -845,11 +914,17 @@ const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, DropdownMenuSubC
 			}
 		}
 
+		const closeSubAndRestoreFocus = useCallback(() => {
+			setOpen(false);
+			closeAll();
+			rootTriggerRef.current?.focus();
+		}, [setOpen, closeAll, rootTriggerRef]);
+
 		const state = getDropdownMenuState(open);
 		const classes = [styles[dropdownMenuStyleKeys.subContent], className].filter(Boolean).join(' ');
 
 		const content = (
-			<DropdownMenuContentContext.Provider value={{ itemsRef, close: () => setOpen(false) }}>
+			<DropdownMenuContentContext.Provider value={{ itemsRef, close: closeSubAndRestoreFocus }}>
 				<div
 					ref={setRef}
 					role="menu"

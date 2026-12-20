@@ -298,6 +298,14 @@ export const SelectContent = defineComponent({
 		provide(SelectContentContextKey, contentContext);
 
 		let disposeDocListeners: (() => void) | null = null;
+		let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+		function clearFocusTimer() {
+			if (focusTimer !== null) {
+				clearTimeout(focusTimer);
+				focusTimer = null;
+			}
+		}
 
 		function updatePosition() {
 			const trigger = context.value.triggerRef.value;
@@ -316,18 +324,42 @@ export const SelectContent = defineComponent({
 			allItems.forEach((item) => item.removeAttribute('data-highlighted'));
 			const enabledItems = allItems.filter((item) => item.getAttribute('data-disabled') !== 'true');
 			const selected = enabledItems.find((item) => item.getAttribute('aria-selected') === 'true');
-			const target = selected ?? enabledItems[0];
+			const target = selected ?? enabledItems[0] ?? contentRef.value;
 			if (target) {
-				target.setAttribute('data-highlighted', 'true');
+				if (target !== contentRef.value) {
+					target.setAttribute('data-highlighted', 'true');
+				}
 				target.focus();
 			}
+		}
+
+		function focusSelectedWhenVisible() {
+			clearFocusTimer();
+			const deadline = Date.now() + 300;
+			const tryFocus = () => {
+				focusTimer = null;
+				if (!context.value.open) {
+					return;
+				}
+				const enabledItems = itemsRef.value.filter((item) => item.getAttribute('data-disabled') !== 'true');
+				const selected = enabledItems.find((item) => item.getAttribute('aria-selected') === 'true');
+				const target = selected ?? enabledItems[0] ?? contentRef.value;
+				if (target && getComputedStyle(target).visibility !== 'hidden') {
+					highlightSelected();
+					return;
+				}
+				if (Date.now() < deadline) {
+					focusTimer = setTimeout(tryFocus, 20);
+				}
+			};
+			tryFocus();
 		}
 
 		function handleOpen() {
 			handleClose();
 			nextTick(() => {
 				updatePosition();
-				highlightSelected();
+				focusSelectedWhenVisible();
 			});
 			window.addEventListener('resize', updatePosition);
 			document.addEventListener('scroll', updatePosition, true);
@@ -353,6 +385,7 @@ export const SelectContent = defineComponent({
 		}
 
 		function handleClose() {
+			clearFocusTimer();
 			window.removeEventListener('resize', updatePosition);
 			document.removeEventListener('scroll', updatePosition, true);
 			disposeDocListeners?.();
@@ -374,6 +407,7 @@ export const SelectContent = defineComponent({
 					handleClose();
 				}
 			},
+			{ flush: 'post' },
 		);
 
 		watch(
@@ -524,6 +558,19 @@ export const SelectItem = defineComponent({
 			}
 			root.value.setValue(props.value);
 			context.value.close();
+			root.value.triggerRef.value?.focus();
+		}
+
+		function handlePointerMove(event: PointerEvent) {
+			callEventHandler(attrs.onPointermove, event);
+			if (event.defaultPrevented || props.disabled || !itemRef.value) {
+				return;
+			}
+			if (itemRef.value.getAttribute('data-highlighted') === 'true') {
+				return;
+			}
+			context.value.itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
+			itemRef.value.setAttribute('data-highlighted', 'true');
 		}
 
 		return () =>
@@ -535,10 +582,12 @@ export const SelectItem = defineComponent({
 					role: 'option',
 					tabindex: -1,
 					'aria-selected': isSelected.value,
+					'aria-disabled': props.disabled || undefined,
 					'data-checked': getSelectCheckState(isSelected.value),
 					'data-disabled': props.disabled,
 					class: [styles[selectStyleKeys.item], attrs.class],
 					onClick: handleClick,
+					onPointermove: handlePointerMove,
 				},
 				[h('span', { class: styles[selectStyleKeys.indicator] }, [isSelected.value ? selectCheckIcon() : null]), ...(slots.default?.() ?? [])],
 			);

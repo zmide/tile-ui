@@ -204,17 +204,33 @@ export interface NavigationMenuProps extends Omit<JSX.HTMLAttributes<HTMLElement
 
 /** SolidJS NavigationMenu：根节点拥有集中式视口、集合导航和 dismiss 生命周期。 */
 export function NavigationMenu(props: ParentProps<NavigationMenuProps>) {
-	const [local, rest] = splitProps(props, ['value', 'defaultValue', 'onValueChange', 'viewport', 'class', 'children', 'ref']);
+	const [local, rest] = splitProps(props, ['value', 'defaultValue', 'onValueChange', 'viewport', 'class', 'children', 'ref', 'onMouseEnter', 'onMouseLeave']);
 	const controlled = Object.prototype.hasOwnProperty.call(props, 'value');
 	const [internalValue, setInternalValue] = createControllableSignal<string | undefined>({
 		defaultValue: () => local.defaultValue,
 	});
 	const value = () => (controlled ? local.value : internalValue());
+	let closeTimer: ReturnType<typeof setTimeout> | undefined;
+	const clearCloseTimer = () => {
+		if (closeTimer !== undefined) {
+			clearTimeout(closeTimer);
+			closeTimer = undefined;
+		}
+	};
 	const setValue = (next: string | undefined) => {
+		clearCloseTimer();
 		const previous = value();
 		if (!controlled) setInternalValue(next);
 		if (!Object.is(previous, next)) local.onValueChange?.(next);
 		return next;
+	};
+	const scheduleClose = () => {
+		clearCloseTimer();
+		if (value() === undefined) return;
+		closeTimer = setTimeout(() => {
+			closeTimer = undefined;
+			setValue(undefined);
+		}, 150);
 	};
 	const ownerId = `tile-solid-navigation-menu-${createUniqueId()}`;
 	const triggers: TriggerEntry[] = [];
@@ -337,7 +353,10 @@ export function NavigationMenu(props: ParentProps<NavigationMenuProps>) {
 		onCleanup(() => layer.destroy());
 	});
 
-	onCleanup(() => collection.destroy());
+	onCleanup(() => {
+		clearCloseTimer();
+		collection.destroy();
+	});
 
 	return (
 		<NavigationMenuContext.Provider value={context}>
@@ -350,7 +369,15 @@ export function NavigationMenu(props: ParentProps<NavigationMenuProps>) {
 				data-slot="navigation-menu"
 				data-navigation-menu-owner={ownerId}
 				data-viewport={context.viewport()}
-				class={`${styles[navigationMenuStyleKeys.root]} ${local.class ?? ''}`}>
+				class={`${styles[navigationMenuStyleKeys.root]} ${local.class ?? ''}`}
+				onMouseEnter={(event) => {
+					invokeEventHandler(local.onMouseEnter, event);
+					clearCloseTimer();
+				}}
+				onMouseLeave={(event) => {
+					invokeEventHandler(local.onMouseLeave, event);
+					if (!event.defaultPrevented) scheduleClose();
+				}}>
 				<NavigationMenuChildren ownerId={ownerId} viewport={context.viewport}>
 					{local.children}
 				</NavigationMenuChildren>

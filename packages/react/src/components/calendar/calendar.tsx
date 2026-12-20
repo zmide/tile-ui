@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+	addDays,
 	addMonths,
 	calendarStyleKeys,
 	getCalendarDayModifiers,
@@ -51,6 +52,10 @@ const CalendarDayButton = React.forwardRef<HTMLButtonElement, CalendarDayButtonP
 });
 CalendarDayButton.displayName = 'CalendarDayButton';
 
+function getCalendarDateKey(date: Date): string {
+	return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+}
+
 /**
  * Calendar 日历组件（单选 / 多选 / 范围选择）
  */
@@ -58,6 +63,8 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 	({ className = '', mode = 'single', selected, defaultSelected, defaultMonth, showOutsideDays = true, disabled, onSelect, ...props }, ref) => {
 		const [internalSelected, setInternalSelected] = useState<CalendarSelection>(defaultSelected);
 		const currentSelected = selected !== undefined ? selected : internalSelected;
+		const dayButtonsRef = useRef<Map<string, HTMLButtonElement>>(new Map());
+		const pendingFocusKeyRef = useRef<string | null>(null);
 
 		const [month, setMonth] = useState<Date>(() => {
 			if (defaultMonth) {
@@ -70,6 +77,18 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 			return startOfMonth(new Date());
 		});
 
+		useEffect(() => {
+			const pendingKey = pendingFocusKeyRef.current;
+			if (!pendingKey) {
+				return;
+			}
+			const target = dayButtonsRef.current.get(pendingKey);
+			if (target && !target.disabled) {
+				target.focus();
+				pendingFocusKeyRef.current = null;
+			}
+		}, [month]);
+
 		function handleSelect(day: Date) {
 			if (disabled?.(day)) {
 				return;
@@ -81,17 +100,52 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 			onSelect?.(next);
 		}
 
+		function handleDayKeyDown(day: Date, event: React.KeyboardEvent<HTMLButtonElement>) {
+			const offsets: Record<string, number> = {
+				ArrowLeft: -1,
+				ArrowRight: 1,
+				ArrowUp: -7,
+				ArrowDown: 7,
+			};
+			const offset = offsets[event.key];
+			if (offset === undefined) {
+				return;
+			}
+			event.preventDefault();
+
+			let candidate = addDays(day, offset);
+			for (let step = 0; step < 42; step += 1) {
+				if (!disabled?.(candidate)) {
+					break;
+				}
+				candidate = addDays(candidate, offset);
+			}
+			if (disabled?.(candidate)) {
+				return;
+			}
+
+			const targetKey = getCalendarDateKey(candidate);
+			const targetButton = dayButtonsRef.current.get(targetKey);
+			if (targetButton && !targetButton.disabled) {
+				targetButton.focus();
+				return;
+			}
+
+			pendingFocusKeyRef.current = targetKey;
+			setMonth(startOfMonth(candidate));
+		}
+
 		const grid = getMonthGrid(month, showOutsideDays);
 		const weekdays = getWeekdayLabels();
 
 		return (
-			<div ref={ref} data-slot="calendar" data-mode={mode} className={`${styles[calendarStyleKeys.root]} ${className}`} {...props}>
+			<div ref={ref} data-slot="calendar" data-mode={mode} className={[styles[calendarStyleKeys.root], className].filter(Boolean).join(' ')} {...props}>
 				<div className={styles[calendarStyleKeys.header]}>
 					<nav className={styles[calendarStyleKeys.nav]}>
 						<button
 							type="button"
 							aria-label="上个月"
-							className={`${styles[calendarStyleKeys.navButton]} ${styles[calendarStyleKeys.navPrev]}`}
+							className={[styles[calendarStyleKeys.navButton], styles[calendarStyleKeys.navPrev]].filter(Boolean).join(' ')}
 							onClick={() => setMonth((prev) => addMonths(prev, -1))}>
 							<svg
 								className={styles[calendarStyleKeys.icon]}
@@ -111,7 +165,7 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 						<button
 							type="button"
 							aria-label="下个月"
-							className={`${styles[calendarStyleKeys.navButton]} ${styles[calendarStyleKeys.navNext]}`}
+							className={[styles[calendarStyleKeys.navButton], styles[calendarStyleKeys.navNext]].filter(Boolean).join(' ')}
 							onClick={() => setMonth((prev) => addMonths(prev, 1))}>
 							<svg
 								className={styles[calendarStyleKeys.icon]}
@@ -146,9 +200,22 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 									return <div key={dayIndex} className={styles[calendarStyleKeys.day]} />;
 								}
 								const modifiers = getCalendarDayModifiers(day, month, currentSelected, showOutsideDays, disabled);
+								const dateKey = getCalendarDateKey(day);
 								return (
 									<div key={dayIndex} role="gridcell" aria-selected={modifiers.selected} className={styles[calendarStyleKeys.day]}>
-										<CalendarDayButton date={day} modifiers={modifiers} onClick={() => handleSelect(day)} />
+										<CalendarDayButton
+											ref={(element) => {
+												if (element) {
+													dayButtonsRef.current.set(dateKey, element);
+												} else {
+													dayButtonsRef.current.delete(dateKey);
+												}
+											}}
+											date={day}
+											modifiers={modifiers}
+											onClick={() => handleSelect(day)}
+											onKeyDown={(event) => handleDayKeyDown(day, event)}
+										/>
 									</div>
 								);
 							})}

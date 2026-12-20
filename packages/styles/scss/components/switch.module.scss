@@ -75,6 +75,11 @@
 	}
 }
 
+:global(.dark) .root[data-state='unchecked'] .thumb,
+:global([data-theme='dark']) .root[data-state='unchecked'] .thumb {
+	background-color: var(--tile-switch-thumb-background, #{$foreground});
+}
+
 // Optional corner styling falls back to round corners in unsupported browsers.
 @supports (corner-shape: squircle) {
 	.root,

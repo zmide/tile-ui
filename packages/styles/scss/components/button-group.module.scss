@@ -60,6 +60,7 @@
 	border-radius: var(--tile-button-group-radius, $radius);
 	border: 1px solid var(--tile-button-group-border, $border);
 	background-color: var(--tile-button-group-background, $muted);
+	color: var(--tile-button-group-color, $foreground);
 	padding: var(--tile-button-group-padding, 0 $spacing-4);
 	font-size: var(--tile-button-group-font-size, $text-sm);
 	font-weight: var(--tile-button-group-font-weight, $font-medium);

@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, inject, provide, ref, type ComputedRef, type InjectionKey, type PropType } from 'vue';
+import { computed, defineComponent, h, inject, onBeforeUnmount, provide, ref, type ComputedRef, type InjectionKey, type PropType } from 'vue';
 import { clampSliderValue, getSliderOffsetStyle, getSliderPercent, sliderStyleKeys } from '@tile-ui/core';
 import type { SliderOrientation } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/slider.module.scss';
@@ -51,6 +51,10 @@ export const Slider = defineComponent({
 		const internalValue = ref(props.defaultValue);
 		const currentValue = computed(() => (props.modelValue !== undefined ? props.modelValue : internalValue.value));
 		const clampedValue = computed(() => clampSliderValue(currentValue.value, props.min, props.max));
+		const rootRef = ref<HTMLElement | null>(null);
+		let activePointerId: number | null = null;
+		let lastMoveEvent: PointerEvent | null = null;
+		let cleanupDocListeners: (() => void) | null = null;
 
 		function setValue(next: number) {
 			if (props.disabled) {
@@ -70,29 +74,104 @@ export const Slider = defineComponent({
 			if (size <= 0) {
 				return;
 			}
-			const ratio = props.orientation === 'vertical' ? (event.clientY - rect.top) / size : (event.clientX - rect.left) / size;
+			const ratio = props.orientation === 'vertical' ? 1 - (event.clientY - rect.top) / size : (event.clientX - rect.left) / size;
 			setValue(props.min + ratio * (props.max - props.min));
+		}
+
+		function finishDrag() {
+			const pointerId = activePointerId;
+			const current = rootRef.value;
+			activePointerId = null;
+			lastMoveEvent = null;
+			cleanupDocListeners?.();
+			cleanupDocListeners = null;
+			if (current && pointerId !== null) {
+				try {
+					if (typeof current.hasPointerCapture !== 'function' || current.hasPointerCapture(pointerId)) {
+						current.releasePointerCapture?.(pointerId);
+					}
+				} catch {
+					// ignore environments without pointer capture support
+				}
+			}
 		}
 
 		function handlePointerdown(event: PointerEvent) {
 			if (props.disabled) {
 				return;
 			}
-			const current = event.currentTarget as HTMLElement;
-			current.setPointerCapture(event.pointerId);
+			const current = (event.currentTarget as HTMLElement | null) ?? rootRef.value;
+			if (!current) {
+				return;
+			}
+			finishDrag();
+			const pointerId = event.pointerId ?? 0;
+			activePointerId = pointerId;
+			if (typeof event.pointerId === 'number') {
+				try {
+					current.setPointerCapture?.(event.pointerId);
+				} catch {
+					// ignore environments without pointer capture support
+				}
+			}
 			updateFromEvent(event, current);
+
+			if (typeof document !== 'undefined') {
+				const handleDocumentPointerMove = (moveEvent: PointerEvent) => {
+					if (moveEvent === lastMoveEvent) {
+						return;
+					}
+					if (activePointerId === null || (moveEvent.pointerId ?? 0) !== activePointerId) {
+						return;
+					}
+					if (props.disabled) {
+						finishDrag();
+						return;
+					}
+					updateFromEvent(moveEvent, current);
+				};
+
+				const handleDocumentPointerUp = (upEvent: PointerEvent) => {
+					if (activePointerId !== null && (upEvent.pointerId ?? 0) !== activePointerId) {
+						return;
+					}
+					finishDrag();
+				};
+
+				document.addEventListener('pointermove', handleDocumentPointerMove);
+				document.addEventListener('pointerup', handleDocumentPointerUp);
+				document.addEventListener('pointercancel', handleDocumentPointerUp);
+				cleanupDocListeners = () => {
+					document.removeEventListener('pointermove', handleDocumentPointerMove);
+					document.removeEventListener('pointerup', handleDocumentPointerUp);
+					document.removeEventListener('pointercancel', handleDocumentPointerUp);
+				};
+			}
 		}
 
 		function handlePointermove(event: PointerEvent) {
 			if (props.disabled) {
 				return;
 			}
-			const current = event.currentTarget as HTMLElement;
-			if (!current.hasPointerCapture(event.pointerId)) {
+			if (activePointerId === null || (event.pointerId ?? 0) !== activePointerId) {
 				return;
 			}
+			const current = (event.currentTarget as HTMLElement | null) ?? rootRef.value;
+			if (!current) {
+				return;
+			}
+			lastMoveEvent = event;
 			updateFromEvent(event, current);
 		}
+
+		function handlePointerup(event: PointerEvent) {
+			if (activePointerId !== null && (event.pointerId ?? 0) !== activePointerId) {
+				return;
+			}
+			finishDrag();
+		}
+
+		onBeforeUnmount(finishDrag);
 
 		const context = computed<SliderContextValue>(() => ({
 			value: clampedValue.value,
@@ -110,11 +189,15 @@ export const Slider = defineComponent({
 			h(
 				'div',
 				{
+					ref: rootRef,
 					class: styles[sliderStyleKeys.root],
 					'data-orientation': props.orientation,
 					'data-disabled': props.disabled,
 					onPointerdown: handlePointerdown,
 					onPointermove: handlePointermove,
+					onPointerup: handlePointerup,
+					onPointercancel: handlePointerup,
+					onLostpointercapture: finishDrag,
 				},
 				slots.default?.(),
 			);
@@ -143,7 +226,7 @@ export const SliderRange = defineComponent({
 
 		return () => {
 			const percent = getSliderPercent(context.value.value, context.value.min, context.value.max);
-			const style = context.value.orientation === 'vertical' ? { height: `${percent}%` } : { width: `${percent}%` };
+			const style = context.value.orientation === 'vertical' ? { top: 'auto', bottom: '0', height: `${percent}%` } : { width: `${percent}%` };
 			return h('div', { class: styles[sliderStyleKeys.range], 'data-orientation': context.value.orientation, style });
 		};
 	},
@@ -159,7 +242,10 @@ export const SliderThumb = defineComponent({
 		const context: SliderContext = contextValue;
 
 		function handleKeydown(event: KeyboardEvent) {
-			const { value, min, max, step, orientation } = context.value;
+			const { value, min, max, step, disabled } = context.value;
+			if (disabled) {
+				return;
+			}
 
 			if (event.key === 'Home') {
 				context.value.setValue(min);
@@ -174,16 +260,14 @@ export const SliderThumb = defineComponent({
 			}
 
 			let delta = 0;
-			if (orientation === 'horizontal') {
-				if (event.key === 'ArrowRight') {
-					delta = 1;
-				} else if (event.key === 'ArrowLeft') {
-					delta = -1;
-				}
-			} else if (event.key === 'ArrowDown') {
+			if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
 				delta = 1;
-			} else if (event.key === 'ArrowUp') {
+			} else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
 				delta = -1;
+			} else if (event.key === 'PageUp') {
+				delta = 10;
+			} else if (event.key === 'PageDown') {
+				delta = -10;
 			}
 
 			if (delta !== 0) {
@@ -192,8 +276,14 @@ export const SliderThumb = defineComponent({
 			}
 		}
 
-		return () =>
-			h('span', {
+		return () => {
+			const percent = getSliderPercent(context.value.value, context.value.min, context.value.max);
+			const thumbStyle =
+				context.value.orientation === 'vertical'
+					? { top: `${100 - percent}%` }
+					: getSliderOffsetStyle(context.value.value, context.value.min, context.value.max, context.value.orientation);
+
+			return h('span', {
 				role: 'slider',
 				tabindex: context.value.disabled ? -1 : 0,
 				'aria-disabled': context.value.disabled,
@@ -203,9 +293,10 @@ export const SliderThumb = defineComponent({
 				'aria-orientation': context.value.orientation,
 				'data-orientation': context.value.orientation,
 				class: styles[sliderStyleKeys.thumb],
-				style: getSliderOffsetStyle(context.value.value, context.value.min, context.value.max, context.value.orientation),
+				style: thumbStyle,
 				onKeydown: handleKeydown,
 			});
+		};
 	},
 });
 

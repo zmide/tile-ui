@@ -7,9 +7,11 @@ interface ResizableContextValue {
 	direction: ResizableDirection;
 	containerRef: React.RefObject<HTMLDivElement | null>;
 	getSize: (index: number) => number;
+	getSizesSnapshot: () => number[];
 	registerPanel: () => number;
 	registerHandle: () => number;
 	resize: (index: number, delta: number) => void;
+	resizeFromSnapshot: (startSizes: number[], index: number, delta: number) => void;
 }
 
 const ResizableContext = createContext<ResizableContextValue | null>(null);
@@ -43,6 +45,8 @@ const ResizablePanelGroup = React.forwardRef<HTMLDivElement, ResizablePanelGroup
 			return [];
 		}
 	});
+	const sizesRef = useRef<number[]>(sizes);
+	sizesRef.current = sizes;
 
 	useEffect(() => {
 		if (!id || sizes.length === 0) {
@@ -69,12 +73,25 @@ const ResizablePanelGroup = React.forwardRef<HTMLDivElement, ResizablePanelGroup
 		[sizes, panelCount],
 	);
 
+	const getSizesSnapshot = useCallback(() => {
+		const total = Math.max(panelCountRef.current, 2);
+		return Array.from({ length: total }, (_item, itemIndex) => sizesRef.current[itemIndex] ?? 100 / total);
+	}, []);
+
 	const resize = useCallback((index: number, delta: number) => {
 		setSizes((prev) => {
 			const total = Math.max(panelCountRef.current, 2);
 			const current = Array.from({ length: total }, (_item, itemIndex) => prev[itemIndex] ?? 100 / total);
-			return computeResizableSizes(current, index, delta);
+			const next = computeResizableSizes(current, index, delta);
+			sizesRef.current = next;
+			return next;
 		});
+	}, []);
+
+	const resizeFromSnapshot = useCallback((startSizes: number[], index: number, delta: number) => {
+		const next = computeResizableSizes(startSizes, index, delta);
+		sizesRef.current = next;
+		setSizes(next);
 	}, []);
 
 	function setContainerRef(element: HTMLDivElement | null) {
@@ -87,7 +104,7 @@ const ResizablePanelGroup = React.forwardRef<HTMLDivElement, ResizablePanelGroup
 	}
 
 	return (
-		<ResizableContext.Provider value={{ direction, containerRef, getSize, registerPanel, registerHandle, resize }}>
+		<ResizableContext.Provider value={{ direction, containerRef, getSize, getSizesSnapshot, registerPanel, registerHandle, resize, resizeFromSnapshot }}>
 			<div ref={setContainerRef} data-slot="resizable-panel-group" data-direction={direction} className={`${styles[resizableStyleKeys.group]} ${className}`} {...props}>
 				{children}
 			</div>
@@ -131,7 +148,7 @@ export interface ResizableHandleProps extends React.HTMLAttributes<HTMLDivElemen
 }
 
 const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>(({ className = '', withHandle = false, onPointerDown, onKeyDown, ...props }, ref) => {
-	const { direction, containerRef, registerHandle, resize } = useResizable();
+	const { direction, containerRef, getSizesSnapshot, registerHandle, resize, resizeFromSnapshot } = useResizable();
 	const [index, setIndex] = useState(-1);
 	const [dragging, setDragging] = useState(false);
 	const registeredRef = useRef(false);
@@ -166,7 +183,7 @@ const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>((
 		const rect = container.getBoundingClientRect();
 		const total = direction === 'horizontal' ? rect.width : rect.height;
 		const startCoord = direction === 'horizontal' ? event.clientX : event.clientY;
-		let lastDeltaPercent = 0;
+		const startSizes = getSizesSnapshot();
 
 		setDragging(true);
 		const previousCursor = document.body.style.cursor;
@@ -174,10 +191,8 @@ const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>((
 
 		function handlePointerMove(moveEvent: PointerEvent) {
 			const coord = direction === 'horizontal' ? moveEvent.clientX : moveEvent.clientY;
-			const deltaPercent = total > 0 ? ((coord - startCoord) / total) * 100 : 0;
-			const step = deltaPercent - lastDeltaPercent;
-			resize(index, step);
-			lastDeltaPercent = deltaPercent;
+			const totalDeltaPercent = total > 0 ? ((coord - startCoord) / total) * 100 : 0;
+			resizeFromSnapshot(startSizes, index, totalDeltaPercent);
 		}
 
 		function cleanup() {

@@ -66,7 +66,7 @@ export const FieldLabel = defineComponent({
 				'label',
 				{
 					...attrs,
-					id: context.id.value,
+					id: context.labelId.value,
 					for: props.htmlFor ?? context.id.value,
 					'data-slot': 'field-label',
 					class: [styles[fieldStyleKeys.label], attrs.class],

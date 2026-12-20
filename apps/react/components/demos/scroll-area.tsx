@@ -1,8 +1,8 @@
-import { ScrollArea } from '@tile-ui/react';
+import { ScrollArea, ScrollBar } from '@tile-ui/react';
 
 export default function ScrollAreaDemo() {
 	return (
-		<ScrollArea style={{ maxHeight: 140 }}>
+		<ScrollArea style={{ height: 140 }}>
 			<div style={{ paddingRight: 16 }}>
 				{Array.from({ length: 12 }, (_, i) => (
 					<p key={i} className="component-preview__text">
@@ -10,6 +10,7 @@ export default function ScrollAreaDemo() {
 					</p>
 				))}
 			</div>
+			<ScrollBar />
 		</ScrollArea>
 	);
 }

@@ -1,4 +1,4 @@
-import { createRenderEffect, createSignal, For, onCleanup, onMount, splitProps, type JSX } from 'solid-js';
+import { createRenderEffect, createSignal, For, onCleanup, onMount, splitProps, untrack, type JSX } from 'solid-js';
 import {
 	addDays,
 	addMonths,
@@ -64,7 +64,7 @@ export function CalendarDayButton(props: CalendarDayButtonProps) {
 			aria-label={label()}
 			aria-disabled={local.modifiers.disabled}
 			aria-current={local.modifiers.today ? 'date' : undefined}
-			class={`${styles[calendarStyleKeys.dayButton]} ${local.class ?? ''}`}>
+			class={[styles[calendarStyleKeys.dayButton], local.class].filter(Boolean).join(' ')}>
 			{local.children ?? local.date.getDate()}
 		</button>
 	);
@@ -180,7 +180,7 @@ export function Calendar(props: CalendarProps) {
 		const nextMonthKey = nextDate ? monthKey(nextDate) : undefined;
 		previousControlledDate = nextDate;
 		if (!nextDate || nextMonthKey === previousMonthKey) return;
-		setMonth(startOfMonth(nextDate));
+		if (nextMonthKey !== monthKey(untrack(month))) setMonth(startOfMonth(nextDate));
 		setFocusedDay(dateKey(nextDate));
 	});
 
@@ -205,13 +205,13 @@ export function Calendar(props: CalendarProps) {
 			}}
 			data-slot="calendar"
 			data-mode={mode()}
-			class={`${styles[calendarStyleKeys.root]} ${local.class ?? ''}`}>
+			class={[styles[calendarStyleKeys.root], local.class].filter(Boolean).join(' ')}>
 			<div class={styles[calendarStyleKeys.header]}>
 				<nav class={styles[calendarStyleKeys.nav]} aria-label="Calendar navigation">
 					<button
 						type="button"
 						aria-label="Previous month"
-						class={`${styles[calendarStyleKeys.navButton]} ${styles[calendarStyleKeys.navPrev]}`}
+						class={[styles[calendarStyleKeys.navButton], styles[calendarStyleKeys.navPrev]].filter(Boolean).join(' ')}
 						onClick={(event) => {
 							if (!event.defaultPrevented) moveMonth(-1);
 						}}>
@@ -233,7 +233,7 @@ export function Calendar(props: CalendarProps) {
 					<button
 						type="button"
 						aria-label="Next month"
-						class={`${styles[calendarStyleKeys.navButton]} ${styles[calendarStyleKeys.navNext]}`}
+						class={[styles[calendarStyleKeys.navButton], styles[calendarStyleKeys.navNext]].filter(Boolean).join(' ')}
 						onClick={(event) => {
 							if (!event.defaultPrevented) moveMonth(1);
 						}}>

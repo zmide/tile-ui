@@ -7,6 +7,7 @@ import {
 	createUniqueId,
 	onCleanup,
 	onMount,
+	sharedConfig,
 	splitProps,
 	useContext,
 	type Accessor,
@@ -267,12 +268,12 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 	const context = useSelect();
 	const parentScope = usePortalScope();
 	const [local, rest] = splitProps(props, ['position', 'align', 'sideOffset', 'container', 'class', 'children', 'onKeyDown', 'ref']);
-	let content: HTMLDivElement | undefined;
+	const [content, setContent] = createSignal<HTMLDivElement>();
 	const mount = () => resolvePortalContainer(parentScope, local.container);
 	const scope = createPortalScope(mount, parentScope);
 	const positioner = createAnchoredPosition({
 		anchor: context.trigger,
-		content: () => content,
+		content,
 		container: () => {
 			const container = mount();
 			const ElementConstructor = isNodeValue(container) ? container.ownerDocument?.defaultView?.Element : undefined;
@@ -280,7 +281,8 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 		},
 		open: context.open,
 		onPosition: ({ anchorRect, contentRect, containerRect, direction }) => {
-			if (!content) return;
+			const element = content();
+			if (!element) return;
 			const next = getSelectPosition({
 				triggerRect: anchorRect,
 				contentSize: { width: contentRect.width, height: contentRect.height },
@@ -289,8 +291,8 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 				sideOffset: local.sideOffset ?? 4,
 				rtl: direction === 'rtl',
 			});
-			content.style.left = `${next.left + containerRect.left}px`;
-			content.style.top = `${next.top + containerRect.top}px`;
+			element.style.left = `${next.left + containerRect.left}px`;
+			element.style.top = `${next.top + containerRect.top}px`;
 		},
 	});
 
@@ -307,7 +309,7 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 	}
 
 	createEffect(() => {
-		if (!context.open()) return;
+		if (!context.open() || !content()) return;
 		context.value();
 		queueMicrotask(() => {
 			positioner.recompute();
@@ -319,11 +321,12 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 	});
 
 	createEffect(() => {
-		if (!context.open() || !content) return;
-		const removeBranch = parentScope?.addBranch(content);
+		const element = content();
+		if (!context.open() || !element) return;
+		const removeBranch = parentScope?.addBranch(element);
 		let restore = true;
 		const layer = registerDismissableLayer({
-			element: () => content,
+			element: content,
 			branches: () => (context.trigger() ? [context.trigger()!] : []),
 			portalScope: scope,
 			onFocusOutside: () => {
@@ -339,12 +342,12 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 	});
 	onCleanup(() => positioner.destroy());
 
-	const body = (
+	const renderBody = () => (
 		<PortalScopeContext.Provider value={scope}>
 			<div
 				{...rest}
 				ref={(element) => {
-					content = element;
+					setContent(element);
 					local.ref?.(element);
 				}}
 				id={context.contentId()}
@@ -362,7 +365,7 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 						if (event.ctrlKey || event.metaKey || event.altKey) return;
 						event.preventDefault();
 						context.setOpen(false);
-						getLogicalTabTarget(context.trigger(), content, event.shiftKey)?.focus();
+						getLogicalTabTarget(context.trigger(), content(), event.shiftKey)?.focus();
 						return;
 					}
 					let target;
@@ -389,8 +392,12 @@ export function SelectContent(props: ParentProps<SelectContentProps>) {
 		</PortalScopeContext.Provider>
 	);
 
-	if (isServer) return <Show when={context.open()}>{body}</Show>;
-	return <Portal mount={mount()}>{body}</Portal>;
+	if (isServer) return <Show when={context.open()}>{renderBody()}</Show>;
+	if (sharedConfig.context && context.open()) {
+		const hydrated = <Show when={true}>{renderBody()}</Show>;
+		return <Portal mount={mount()}>{hydrated}</Portal>;
+	}
+	return <Portal mount={mount()}>{renderBody()}</Portal>;
 }
 
 export interface SelectGroupProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'ref'> {

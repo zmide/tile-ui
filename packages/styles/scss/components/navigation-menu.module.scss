@@ -97,6 +97,16 @@
 	box-shadow: var(--tile-navigation-panel-shadow, $shadow-md);
 	outline: none;
 
+	// 消除触发器与面板间距导致的 hover 断层
+	&::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: -$spacing-2;
+		height: $spacing-2;
+	}
+
 	&[data-state='closed'] {
 		opacity: 0;
 		visibility: hidden;
@@ -118,6 +128,10 @@
 		border: none;
 		padding: 0;
 		box-shadow: none;
+
+		&::before {
+			content: none;
+		}
 	}
 }
 
@@ -130,7 +144,6 @@
 	display: flex;
 	justify-content: center;
 	margin-top: $spacing-1_5;
-	overflow: hidden;
 	border-radius: var(--tile-navigation-panel-radius, $radius);
 	border: 1px solid var(--tile-navigation-panel-border, $border);
 	background-color: var(--tile-navigation-panel-background, $popover);
@@ -140,6 +153,16 @@
 		opacity $transition-fast,
 		visibility $transition-fast,
 		transform $transition-fast;
+
+	// 消除导航栏与视口面板间距导致的 hover 断层
+	&::before {
+		content: '';
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: -$spacing-2;
+		height: $spacing-2;
+	}
 
 	&[data-state='closed'] {
 		opacity: 0;
@@ -160,6 +183,8 @@
 .viewportInner {
 	position: relative;
 	width: 100%;
+	overflow: hidden;
+	border-radius: inherit;
 }
 
 // 指示器

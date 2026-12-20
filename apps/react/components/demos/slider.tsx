@@ -9,8 +9,8 @@ export default function SliderDemo() {
 			<Slider value={value} onValueChange={setValue} max={100} step={1}>
 				<SliderTrack>
 					<SliderRange />
-					<SliderThumb aria-label="Volume" />
 				</SliderTrack>
+				<SliderThumb aria-label="Volume" />
 			</Slider>
 			<p className="component-preview__text">
 				Value: <strong>{value}</strong>

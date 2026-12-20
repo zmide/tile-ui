@@ -77,6 +77,8 @@
 	}
 
 	&.variantGhost {
+		color: var(--tile-badge-ghost-color, #{$foreground});
+
 		a:hover & {
 			background-color: $accent;
 			color: $accent-foreground;

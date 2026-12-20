@@ -106,6 +106,7 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 				}
 				onValueChange?.(item.value);
 				setOpenState(false);
+				triggerRef.current?.focus();
 			},
 			[value, onValueChange],
 		);
@@ -223,7 +224,7 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 		const emptyMessage = query ? notFoundText : emptyText;
 
 		const content = open ? (
-			<div ref={contentRef} id={contentId} role="listbox" tabIndex={-1} data-state={state} className={styles[comboboxStyleKeys.content]} onKeyDown={handleContentKeyDown}>
+			<div ref={contentRef} tabIndex={-1} data-state={state} className={styles[comboboxStyleKeys.content]} onKeyDown={handleContentKeyDown}>
 				<div className={styles[comboboxStyleKeys.search]}>
 					<input
 						role="combobox"
@@ -240,7 +241,7 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 						}}
 					/>
 				</div>
-				<div className={styles[comboboxStyleKeys.list]}>
+				<div id={contentId} role="listbox" className={styles[comboboxStyleKeys.list]}>
 					{showEmpty ? (
 						<div className={styles[comboboxStyleKeys.empty]}>{emptyMessage}</div>
 					) : (
@@ -277,6 +278,7 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 				<button
 					ref={triggerRef}
 					type="button"
+					disabled={disabled}
 					aria-haspopup="listbox"
 					aria-expanded={open}
 					aria-controls={contentId}

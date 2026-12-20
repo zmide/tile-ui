@@ -28,11 +28,19 @@ interface CommandContextValue {
 	itemsRef: Ref<HTMLElement[]>;
 	visibleCount: number;
 	reportVisibility: (visible: boolean) => void;
+	handleKeyDown: (event: KeyboardEvent) => void;
+	highlightItem: (element: HTMLElement) => void;
 }
 
 type CommandContext = ComputedRef<CommandContextValue>;
 
 const CommandContextKey: InjectionKey<CommandContext> = Symbol('tile-command');
+
+interface CommandGroupContextValue {
+	reportVisibility: (visible: boolean) => void;
+}
+
+const CommandGroupContextKey: InjectionKey<CommandGroupContextValue> = Symbol('tile-command-group');
 
 function useCommandContext(): CommandContext {
 	const context = inject(CommandContextKey);
@@ -81,7 +89,71 @@ export const Command = defineComponent({
 		}
 
 		function reportVisibility(visible: boolean) {
-			visibleCount.value += visible ? 1 : -1;
+			visibleCount.value = Math.max(0, visibleCount.value + (visible ? 1 : -1));
+		}
+
+		function highlightItem(element: HTMLElement) {
+			if (element.getAttribute('data-selected') === 'true') {
+				return;
+			}
+			itemsRef.value.forEach((item) => item.removeAttribute('data-selected'));
+			element.setAttribute('data-selected', 'true');
+		}
+
+		function handleKeyDown(event: KeyboardEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
+			const items = itemsRef.value.filter((item) => !item.hasAttribute('hidden') && item.getAttribute('data-disabled') !== 'true');
+			if (items.length === 0) {
+				return;
+			}
+
+			const currentIndex = items.findIndex((item) => item.getAttribute('data-selected') === 'true');
+
+			const highlight = (next: number) => {
+				itemsRef.value.forEach((item) => item.removeAttribute('data-selected'));
+				items[next].setAttribute('data-selected', 'true');
+				items[next].scrollIntoView?.({ block: 'nearest' });
+			};
+
+			const loop = props.loop;
+			const nextFrom = (direction: 1 | -1): number => {
+				if (currentIndex < 0) {
+					return direction === 1 ? 0 : items.length - 1;
+				}
+				const next = currentIndex + direction;
+				if (next < 0) {
+					return loop ? items.length - 1 : 0;
+				}
+				if (next >= items.length) {
+					return loop ? 0 : items.length - 1;
+				}
+				return next;
+			};
+
+			switch (event.key) {
+				case 'ArrowDown':
+					event.preventDefault();
+					highlight(nextFrom(1));
+					break;
+				case 'ArrowUp':
+					event.preventDefault();
+					highlight(nextFrom(-1));
+					break;
+				case 'Home':
+					event.preventDefault();
+					highlight(0);
+					break;
+				case 'End':
+					event.preventDefault();
+					highlight(items.length - 1);
+					break;
+				case 'Enter':
+					event.preventDefault();
+					(currentIndex >= 0 ? items[currentIndex] : items[0]).click();
+					break;
+			}
 		}
 
 		const context = computed<CommandContextValue>(() => ({
@@ -92,6 +164,8 @@ export const Command = defineComponent({
 			itemsRef,
 			visibleCount: visibleCount.value,
 			reportVisibility,
+			handleKeyDown,
+			highlightItem,
 		}));
 
 		provide(CommandContextKey, context);
@@ -156,6 +230,9 @@ export const CommandInput = defineComponent({
 						onInput: (event: Event) => {
 							context.value.setSearch((event.target as HTMLInputElement).value);
 						},
+						onKeydown: (event: KeyboardEvent) => {
+							context.value.handleKeyDown(event);
+						},
 						class: styles[commandStyleKeys.input],
 					}),
 				),
@@ -169,55 +246,8 @@ export const CommandList = defineComponent({
 	setup(_props, { slots, attrs }) {
 		const context = useCommandContext();
 
-		function handleKeyDown(event: KeyboardEvent) {
-			if (event.defaultPrevented) {
-				return;
-			}
-			const items = context.value.itemsRef.value.filter((item) => !item.hasAttribute('hidden') && item.getAttribute('data-disabled') !== 'true');
-			if (items.length === 0) {
-				return;
-			}
-
-			const currentIndex = items.findIndex((item) => item.getAttribute('data-selected') === 'true');
-
-			const highlight = (next: number) => {
-				items.forEach((item) => item.removeAttribute('data-selected'));
-				items[next].setAttribute('data-selected', 'true');
-				items[next].scrollIntoView({ block: 'nearest' });
-			};
-
-			const loop = context.value.loop;
-			const nextFrom = (direction: 1 | -1): number => {
-				if (currentIndex < 0) {
-					return direction === 1 ? 0 : items.length - 1;
-				}
-				const next = currentIndex + direction;
-				if (next < 0) {
-					return loop ? items.length - 1 : 0;
-				}
-				if (next >= items.length) {
-					return loop ? 0 : items.length - 1;
-				}
-				return next;
-			};
-
-			switch (event.key) {
-				case 'ArrowDown':
-					event.preventDefault();
-					highlight(nextFrom(1));
-					break;
-				case 'ArrowUp':
-					event.preventDefault();
-					highlight(nextFrom(-1));
-					break;
-				case 'Enter':
-					event.preventDefault();
-					(currentIndex >= 0 ? items[currentIndex] : items[0]).click();
-					break;
-			}
-		}
-
-		return () => h('div', mergeProps(attrs, { class: styles[commandStyleKeys.list], onKeydown: handleKeyDown }), slots.default?.());
+		return () =>
+			h('div', mergeProps(attrs, { class: styles[commandStyleKeys.list], onKeydown: (event: KeyboardEvent) => context.value.handleKeyDown(event) }), slots.default?.());
 	},
 });
 
@@ -241,11 +271,26 @@ export const CommandGroup = defineComponent({
 		heading: { type: String, default: undefined },
 	},
 	setup(props, { slots, attrs }) {
+		const groupVisibleCount = ref(0);
+
+		provide(CommandGroupContextKey, {
+			reportVisibility(visible: boolean) {
+				groupVisibleCount.value = Math.max(0, groupVisibleCount.value + (visible ? 1 : -1));
+			},
+		});
+
 		return () =>
-			h('div', { ...attrs, class: [styles[commandStyleKeys.group], attrs.class] }, [
-				props.heading ? h('div', { class: styles[commandStyleKeys.groupLabel] }, [props.heading]) : null,
-				h('div', { class: styles[commandStyleKeys.groupContent] }, slots.default?.()),
-			]);
+			h(
+				'div',
+				mergeProps(attrs, {
+					hidden: groupVisibleCount.value === 0,
+					class: styles[commandStyleKeys.group],
+				}),
+				[
+					props.heading ? h('div', { class: styles[commandStyleKeys.groupLabel] }, [props.heading]) : null,
+					h('div', { class: styles[commandStyleKeys.groupContent] }, slots.default?.()),
+				],
+			);
 	},
 });
 
@@ -260,6 +305,7 @@ export const CommandItem = defineComponent({
 	emits: ['select'],
 	setup(props, { emit, slots, attrs }) {
 		const context = useCommandContext();
+		const groupContext = inject(CommandGroupContextKey, null);
 		const itemRef = ref<HTMLElement | null>(null);
 
 		const matches = computed(() => {
@@ -280,9 +326,11 @@ export const CommandItem = defineComponent({
 			(visible, wasVisible) => {
 				if (visible && !wasVisible) {
 					context.value.reportVisibility(true);
+					groupContext?.reportVisibility(true);
 				} else if (!visible && wasVisible) {
 					itemRef.value?.removeAttribute('data-selected');
 					context.value.reportVisibility(false);
+					groupContext?.reportVisibility(false);
 				}
 			},
 			{ immediate: true },
@@ -292,6 +340,7 @@ export const CommandItem = defineComponent({
 			context.value.itemsRef.value = context.value.itemsRef.value.filter((item) => item !== itemRef.value);
 			if (matches.value) {
 				context.value.reportVisibility(false);
+				groupContext?.reportVisibility(false);
 			}
 		});
 
@@ -300,6 +349,13 @@ export const CommandItem = defineComponent({
 				return;
 			}
 			emit('select', props.value);
+		}
+
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
 		}
 
 		return () =>
@@ -312,6 +368,7 @@ export const CommandItem = defineComponent({
 					'data-disabled': props.disabled,
 					class: styles[commandStyleKeys.item],
 					onClick: handleClick,
+					onPointermove: handlePointerMove,
 				}),
 				slots.default?.(),
 			);

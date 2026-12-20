@@ -1,7 +1,7 @@
 @use 'variables/colors' as *;
 
 .root {
-	// 导航容器无额外样式
+	display: block;
 }
 
 .list {
@@ -25,6 +25,7 @@
 }
 
 .link {
+	color: var(--tile-breadcrumb-foreground, inherit);
 	transition: color $transition-fast;
 
 	&:hover {

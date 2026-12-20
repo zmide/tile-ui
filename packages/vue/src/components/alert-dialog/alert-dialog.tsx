@@ -190,7 +190,6 @@ export const AlertDialogOverlay = defineComponent({
 					...attrs,
 					'data-state': getAlertDialogState(context.value.open),
 					class: [styles[alertDialogStyleKeys.overlay], attrs.class],
-					onClick: composeEventHandlers((attrs as Record<string, unknown>).onClick, () => context.value.close()),
 				},
 				slots.default?.(),
 			);
@@ -313,7 +312,6 @@ export const AlertDialogContent = defineComponent({
 				h('div', {
 					'data-state': getAlertDialogState(context.value.open),
 					class: styles[alertDialogStyleKeys.overlay],
-					onClick: () => context.value.close(),
 				}),
 				h(
 					'div',

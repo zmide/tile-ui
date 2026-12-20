@@ -247,6 +247,7 @@ export const SidebarRail = defineComponent({
 					'aria-label': 'Toggle Sidebar',
 					tabindex: -1,
 					title: 'Toggle Sidebar',
+					class: styles[sidebarStyleKeys.rail],
 					onClick: (event: MouseEvent) => {
 						if (!event.defaultPrevented) {
 							context.value.toggleSidebar();

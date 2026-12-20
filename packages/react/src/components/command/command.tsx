@@ -240,16 +240,32 @@ const CommandEmpty = React.forwardRef<HTMLDivElement, CommandEmptyProps>(({ clas
 });
 CommandEmpty.displayName = 'CommandEmpty';
 
+interface CommandGroupContextValue {
+	reportVisibility: (visible: boolean) => void;
+}
+
+const CommandGroupContext = createContext<CommandGroupContextValue | null>(null);
+
 export interface CommandGroupProps extends React.HTMLAttributes<HTMLDivElement> {
 	heading?: string;
 }
 
 const CommandGroup = React.forwardRef<HTMLDivElement, CommandGroupProps>(({ className = '', heading, children, ...props }, ref) => {
+	const [visibleCount, setVisibleCount] = useState(0);
+
+	const reportVisibility = useCallback((visible: boolean) => {
+		setVisibleCount((count) => count + (visible ? 1 : -1));
+	}, []);
+
+	const groupContextValue = useMemo(() => ({ reportVisibility }), [reportVisibility]);
+
 	return (
-		<div ref={ref} className={`${styles[commandStyleKeys.group]} ${className}`} {...props}>
-			{heading ? <div className={styles[commandStyleKeys.groupLabel]}>{heading}</div> : null}
-			<div className={styles[commandStyleKeys.groupContent]}>{children}</div>
-		</div>
+		<CommandGroupContext.Provider value={groupContextValue}>
+			<div ref={ref} hidden={visibleCount === 0} className={`${styles[commandStyleKeys.group]} ${className}`} {...props}>
+				{heading ? <div className={styles[commandStyleKeys.groupLabel]}>{heading}</div> : null}
+				<div className={styles[commandStyleKeys.groupContent]}>{children}</div>
+			</div>
+		</CommandGroupContext.Provider>
 	);
 });
 CommandGroup.displayName = 'CommandGroup';
@@ -261,62 +277,83 @@ export interface CommandItemProps extends Omit<React.HTMLAttributes<HTMLDivEleme
 	onSelect?: (value: string) => void;
 }
 
-const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ className = '', value, keywords, disabled = false, onSelect, onClick, children, ...props }, ref) => {
-	const context = useCommandContext();
-	const itemRef = useRef<HTMLDivElement | null>(null);
-	const { filter: filterFn, search, itemsRef, reportVisibility } = context;
+const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(
+	({ className = '', value, keywords, disabled = false, onSelect, onClick, onPointerMove, children, ...props }, ref) => {
+		const context = useCommandContext();
+		const groupContext = useContext(CommandGroupContext);
+		const itemRef = useRef<HTMLDivElement | null>(null);
+		const { filter: filterFn, search, itemsRef, reportVisibility } = context;
+		const reportGroupVisibility = groupContext?.reportVisibility;
 
-	const matches = useMemo(() => {
-		if (filterFn) {
-			return filterFn(value, search, keywords);
+		const matches = useMemo(() => {
+			if (filterFn) {
+				return filterFn(value, search, keywords);
+			}
+			return matchCommandItem({ value, keywords }, search);
+		}, [value, keywords, search, filterFn]);
+
+		useEffect(() => {
+			const element = itemRef.current;
+			if (!element) {
+				return;
+			}
+			itemsRef.current.push(element);
+			return () => {
+				itemsRef.current = itemsRef.current.filter((item) => item !== element);
+			};
+		}, [itemsRef]);
+
+		useEffect(() => {
+			if (!matches) {
+				itemRef.current?.removeAttribute('data-selected');
+				return;
+			}
+			reportVisibility(true);
+			reportGroupVisibility?.(true);
+			return () => {
+				reportVisibility(false);
+				reportGroupVisibility?.(false);
+			};
+		}, [matches, reportVisibility, reportGroupVisibility]);
+
+		function setRef(element: HTMLDivElement | null) {
+			itemRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-		return matchCommandItem({ value, keywords }, search);
-	}, [value, keywords, search, filterFn]);
 
-	useEffect(() => {
-		const element = itemRef.current;
-		if (!element) {
-			return;
+		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			onSelect?.(value);
 		}
-		itemsRef.current.push(element);
-		return () => {
-			itemsRef.current = itemsRef.current.filter((item) => item !== element);
-		};
-	}, [itemsRef]);
 
-	useEffect(() => {
-		if (!matches) {
-			itemRef.current?.removeAttribute('data-selected');
-			return;
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled) {
+				return;
+			}
+			const element = itemRef.current;
+			if (!element || element.getAttribute('data-selected') === 'true') {
+				return;
+			}
+			itemsRef.current.forEach((item) => item.removeAttribute('data-selected'));
+			element.setAttribute('data-selected', 'true');
 		}
-		reportVisibility(true);
-		return () => reportVisibility(false);
-	}, [matches, reportVisibility]);
 
-	function setRef(element: HTMLDivElement | null) {
-		itemRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
-		}
-	}
-
-	function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-		onClick?.(event);
-		if (event.defaultPrevented || disabled) {
-			return;
-		}
-		onSelect?.(value);
-	}
-
-	const classes = [styles[commandStyleKeys.item], className].filter(Boolean).join(' ');
-	return (
-		<div ref={setRef} tabIndex={-1} hidden={!matches} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
-			{children}
-		</div>
-	);
-});
+		const classes = [styles[commandStyleKeys.item], className].filter(Boolean).join(' ');
+		return (
+			<div ref={setRef} tabIndex={-1} hidden={!matches} data-disabled={disabled} className={classes} {...props} onClick={handleClick} onPointerMove={handlePointerMove}>
+				{children}
+			</div>
+		);
+	},
+);
 CommandItem.displayName = 'CommandItem';
 
 export interface CommandSeparatorProps extends React.HTMLAttributes<HTMLDivElement> {}

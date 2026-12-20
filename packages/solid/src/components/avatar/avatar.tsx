@@ -58,7 +58,7 @@ export function Avatar(props: ParentProps<AvatarProps>) {
 export interface AvatarImageProps extends JSX.ImgHTMLAttributes<HTMLImageElement>, AvatarImageBaseProps {}
 export function AvatarImage(props: AvatarImageProps) {
 	const context = useAvatar();
-	const [local, rest] = splitProps(props, ['class', 'onLoad', 'onError', 'ref', 'src']);
+	const [local, rest] = splitProps(props, ['class', 'style', 'onLoad', 'onError', 'ref', 'src', 'hidden']);
 	let sourceGeneration = 0;
 	let activeImage: HTMLImageElement | undefined;
 
@@ -106,6 +106,14 @@ export function AvatarImage(props: AvatarImageProps) {
 				{...rest}
 				src={source}
 				ref={assignImage}
+				hidden={context.status() !== 'loaded' || local.hidden === true}
+				style={
+					context.status() !== 'loaded' || local.hidden === true
+						? typeof local.style === 'string'
+							? `${local.style};display:none`
+							: { ...local.style, display: 'none' }
+						: local.style
+				}
 				class={`${styles[avatarStyleKeys.image]} ${local.class ?? ''}`}
 				onLoad={(event) => {
 					if (isCurrent(event.currentTarget) && event.currentTarget === image) context.setStatus('loaded');

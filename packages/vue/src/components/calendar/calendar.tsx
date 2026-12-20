@@ -1,5 +1,6 @@
-import { computed, defineComponent, h, ref, type PropType } from 'vue';
+import { computed, defineComponent, h, nextTick, ref, type PropType } from 'vue';
 import {
+	addDays,
 	addMonths,
 	calendarStyleKeys,
 	getCalendarDayModifiers,
@@ -7,6 +8,7 @@ import {
 	getMonthCaption,
 	getMonthGrid,
 	getWeekdayLabels,
+	isSameMonth,
 	selectCalendarDay,
 	startOfMonth,
 } from '@tile-ui/core';
@@ -41,6 +43,7 @@ function renderChevron(flipRight: boolean) {
  */
 export const CalendarDayButton = defineComponent({
 	name: 'CalendarDayButton',
+	inheritAttrs: false,
 	props: {
 		date: { type: Date, required: true },
 		modifiers: { type: Object as PropType<CalendarDayModifiers>, required: true },
@@ -108,6 +111,7 @@ export const Calendar = defineComponent({
 		}
 
 		const month = ref<Date>(resolveInitialMonth());
+		const rootRef = ref<HTMLElement | null>(null);
 
 		function handleSelect(day: Date) {
 			if (props.disabled?.(day)) {
@@ -121,12 +125,55 @@ export const Calendar = defineComponent({
 			emit('update:selected', next);
 		}
 
+		function focusDay(targetDate: Date) {
+			const expected = targetDate.toLocaleDateString();
+			const buttons = rootRef.value?.querySelectorAll<HTMLButtonElement>('button[data-day]');
+			if (!buttons) {
+				return;
+			}
+			const match = Array.from(buttons).find((btn) => btn.getAttribute('data-day') === expected);
+			if (match && !match.disabled) {
+				match.focus();
+			}
+		}
+
+		function handleDayKeyDown(day: Date, event: KeyboardEvent) {
+			let dayDelta = 0;
+			switch (event.key) {
+				case 'ArrowLeft':
+					dayDelta = -1;
+					break;
+				case 'ArrowRight':
+					dayDelta = 1;
+					break;
+				case 'ArrowUp':
+					dayDelta = -7;
+					break;
+				case 'ArrowDown':
+					dayDelta = 7;
+					break;
+				default:
+					return;
+			}
+
+			event.preventDefault();
+			const target = addDays(day, dayDelta);
+			if (!isSameMonth(target, month.value)) {
+				month.value = startOfMonth(target);
+				nextTick(() => {
+					focusDay(target);
+				});
+				return;
+			}
+			focusDay(target);
+		}
+
 		return () => {
 			const grid = getMonthGrid(month.value, props.showOutsideDays);
 			const weekdays = getWeekdayLabels();
 			const classes = [styles[calendarStyleKeys.root], attrs.class];
 
-			return h('div', { ...attrs, class: classes, 'data-slot': 'calendar', 'data-mode': props.mode }, [
+			return h('div', { ...attrs, ref: rootRef, class: classes, 'data-slot': 'calendar', 'data-mode': props.mode }, [
 				h('div', { class: styles[calendarStyleKeys.header] }, [
 					h('nav', { class: styles[calendarStyleKeys.nav] }, [
 						h(
@@ -173,6 +220,7 @@ export const Calendar = defineComponent({
 											date: day,
 											modifiers,
 											onClick: () => handleSelect(day),
+											onKeydown: (event: KeyboardEvent) => handleDayKeyDown(day, event),
 										}),
 									],
 								);

@@ -243,19 +243,7 @@ const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
 				setCoords(getSelectPosition({ triggerRect, contentSize, align, sideOffset, viewport }));
 			}
 
-			function highlightSelected() {
-				const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
-				itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
-				const selected = items.find((item) => item.getAttribute('aria-selected') === 'true');
-				const target = selected ?? items[0];
-				if (target) {
-					target.setAttribute('data-highlighted', 'true');
-					target.focus();
-				}
-			}
-
 			updatePosition();
-			highlightSelected();
 			window.addEventListener('resize', updatePosition);
 			document.addEventListener('scroll', updatePosition, true);
 
@@ -264,6 +252,48 @@ const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
 				document.removeEventListener('scroll', updatePosition, true);
 			};
 		}, [open, align, sideOffset, triggerRef]);
+
+		useEffect(() => {
+			if (!open) {
+				return;
+			}
+
+			let cancelled = false;
+			let focusTimer: ReturnType<typeof setTimeout> | null = null;
+			const deadline = Date.now() + 300;
+
+			function tryFocus() {
+				focusTimer = null;
+				if (cancelled) {
+					return;
+				}
+				const enabled = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
+				const selected = enabled.find((item) => item.getAttribute('aria-selected') === 'true');
+				const target = selected ?? enabled[0] ?? contentRef.current;
+				if (!target) {
+					return;
+				}
+				if (getComputedStyle(target).visibility !== 'hidden') {
+					itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
+					if (target !== contentRef.current) {
+						target.setAttribute('data-highlighted', 'true');
+					}
+					target.focus();
+					return;
+				}
+				if (Date.now() < deadline) {
+					focusTimer = setTimeout(tryFocus, 20);
+				}
+			}
+
+			tryFocus();
+			return () => {
+				cancelled = true;
+				if (focusTimer !== null) {
+					clearTimeout(focusTimer);
+				}
+			};
+		}, [open]);
 
 		useEffect(() => {
 			if (!open) {
@@ -344,11 +374,16 @@ const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
 			}
 		}
 
+		const closeAndRestoreFocus = useCallback(() => {
+			setOpen(false);
+			triggerRef.current?.focus();
+		}, [setOpen, triggerRef]);
+
 		const state = getSelectState(open);
 		const classes = [styles[selectStyleKeys.content], className].filter(Boolean).join(' ');
 
 		const content = (
-			<SelectContentContext.Provider value={{ itemsRef, close: () => setOpen(false) }}>
+			<SelectContentContext.Provider value={{ itemsRef, close: closeAndRestoreFocus }}>
 				<div
 					ref={setRef}
 					id={contentId}
@@ -399,7 +434,7 @@ SelectLabel.displayName = 'SelectLabel';
 
 export interface SelectItemProps extends React.HTMLAttributes<HTMLDivElement>, SelectItemBaseProps {}
 
-const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(({ className = '', value, disabled = false, children, onClick, ...props }, ref) => {
+const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(({ className = '', value, disabled = false, children, onClick, onPointerMove, ...props }, ref) => {
 	const { itemsRef, close } = useSelectContentContext();
 	const { value: selectedValue, setValue, registerItemText } = useSelectContext();
 	const itemRef = useRef<HTMLDivElement | null>(null);
@@ -444,6 +479,19 @@ const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(({ classNam
 		close();
 	}
 
+	function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+		onPointerMove?.(event);
+		if (event.defaultPrevented || disabled) {
+			return;
+		}
+		const element = itemRef.current;
+		if (!element || element.getAttribute('data-highlighted') === 'true') {
+			return;
+		}
+		itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
+		element.setAttribute('data-highlighted', 'true');
+	}
+
 	const classes = [styles[selectStyleKeys.item], className].filter(Boolean).join(' ');
 	return (
 		<div
@@ -451,10 +499,12 @@ const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(({ classNam
 			role="option"
 			tabIndex={-1}
 			aria-selected={isSelected}
+			aria-disabled={disabled || undefined}
 			data-checked={getSelectCheckState(isSelected)}
 			data-disabled={disabled}
 			className={classes}
 			onClick={handleClick}
+			onPointerMove={handlePointerMove}
 			{...props}>
 			<span className={styles[selectStyleKeys.indicator]}>{isSelected && <SelectCheckIcon />}</span>
 			{children}

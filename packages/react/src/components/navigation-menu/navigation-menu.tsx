@@ -8,6 +8,7 @@ import styles from '@tile-ui/styles/scss/components/navigation-menu.module.scss'
 interface NavigationMenuContextValue {
 	activeValue: string | undefined;
 	setActiveValue: (value: string | undefined) => void;
+	cancelCloseTimer: () => void;
 	viewportEnabled: boolean;
 	viewportRef: React.RefObject<HTMLDivElement | null>;
 	setIndicatorRect: (rect: { left: number; width: number } | null) => void;
@@ -62,12 +63,15 @@ function NavigationMenuChevronIcon({ state }: { state: 'open' | 'closed' }) {
 
 export interface NavigationMenuProps extends Omit<React.HTMLAttributes<HTMLElement>, 'defaultValue'>, NavigationMenuBaseProps {}
 
+const NAVIGATION_MENU_CLOSE_DELAY = 150;
+
 const NavigationMenu = React.forwardRef<HTMLElement, NavigationMenuProps>(
-	({ className = '', viewport = true, value, defaultValue, onValueChange, onMouseLeave, children, ...props }, ref) => {
+	({ className = '', viewport = true, value, defaultValue, onValueChange, onMouseEnter, onMouseLeave, children, ...props }, ref) => {
 		const [internalValue, setInternalValue] = useState(defaultValue);
 		const activeValue = value !== undefined ? value : internalValue;
 		const rootRef = useRef<HTMLElement | null>(null);
 		const viewportRef = useRef<HTMLDivElement | null>(null);
+		const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 		const [indicatorRect, setIndicatorRect] = useState<{ left: number; width: number } | null>(null);
 
 		function setRootRef(element: HTMLElement | null) {
@@ -79,14 +83,24 @@ const NavigationMenu = React.forwardRef<HTMLElement, NavigationMenuProps>(
 			}
 		}
 
+		const cancelCloseTimer = useCallback(() => {
+			if (closeTimerRef.current !== null) {
+				clearTimeout(closeTimerRef.current);
+				closeTimerRef.current = null;
+			}
+		}, []);
+
+		useEffect(() => cancelCloseTimer, [cancelCloseTimer]);
+
 		const setActiveValue = useCallback(
 			(next: string | undefined) => {
+				cancelCloseTimer();
 				if (value === undefined) {
 					setInternalValue(next);
 				}
 				onValueChange?.(next);
 			},
-			[value, onValueChange],
+			[value, onValueChange, cancelCloseTimer],
 		);
 
 		useEffect(() => {
@@ -118,16 +132,33 @@ const NavigationMenu = React.forwardRef<HTMLElement, NavigationMenuProps>(
 			};
 		}, [activeValue, setActiveValue]);
 
+		function handleMouseEnter(event: React.MouseEvent<HTMLElement>) {
+			onMouseEnter?.(event);
+			if (!event.defaultPrevented) {
+				cancelCloseTimer();
+			}
+		}
+
 		function handleMouseLeave(event: React.MouseEvent<HTMLElement>) {
 			onMouseLeave?.(event);
 			if (!event.defaultPrevented && activeValue !== undefined) {
-				setActiveValue(undefined);
+				cancelCloseTimer();
+				closeTimerRef.current = setTimeout(() => {
+					closeTimerRef.current = null;
+					setActiveValue(undefined);
+				}, NAVIGATION_MENU_CLOSE_DELAY);
 			}
 		}
 
 		return (
-			<NavigationMenuContext.Provider value={{ activeValue, setActiveValue, viewportEnabled: viewport, viewportRef, setIndicatorRect, indicatorRect }}>
-				<nav ref={setRootRef} data-viewport={viewport} className={`${styles[navigationMenuStyleKeys.root]} ${className}`} onMouseLeave={handleMouseLeave} {...props}>
+			<NavigationMenuContext.Provider value={{ activeValue, setActiveValue, cancelCloseTimer, viewportEnabled: viewport, viewportRef, setIndicatorRect, indicatorRect }}>
+				<nav
+					ref={setRootRef}
+					data-viewport={viewport}
+					className={`${styles[navigationMenuStyleKeys.root]} ${className}`}
+					onMouseEnter={handleMouseEnter}
+					onMouseLeave={handleMouseLeave}
+					{...props}>
 					{children}
 					{viewport && <NavigationMenuViewport />}
 				</nav>
@@ -261,15 +292,22 @@ NavigationMenuTrigger.displayName = 'NavigationMenuTrigger';
 
 export interface NavigationMenuContentProps extends React.HTMLAttributes<HTMLDivElement> {}
 
-const NavigationMenuContent = React.forwardRef<HTMLDivElement, NavigationMenuContentProps>(({ className = '', children, ...props }, ref) => {
-	const { viewportEnabled, viewportRef } = useNavigationMenuContext();
+const NavigationMenuContent = React.forwardRef<HTMLDivElement, NavigationMenuContentProps>(({ className = '', onMouseEnter, children, ...props }, ref) => {
+	const { viewportEnabled, viewportRef, cancelCloseTimer } = useNavigationMenuContext();
 	const { isActive } = useNavigationMenuItemContext();
 
 	const state = getNavigationMenuState(isActive);
 	const classes = [styles[navigationMenuStyleKeys.content], className].filter(Boolean).join(' ');
 
+	function handleMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
+		onMouseEnter?.(event);
+		if (!event.defaultPrevented) {
+			cancelCloseTimer();
+		}
+	}
+
 	const content = (
-		<div ref={ref} data-state={state} data-viewport={viewportEnabled} className={classes} {...props}>
+		<div ref={ref} data-state={state} data-viewport={viewportEnabled} className={classes} onMouseEnter={handleMouseEnter} {...props}>
 			{children}
 		</div>
 	);
@@ -288,13 +326,20 @@ NavigationMenuContent.displayName = 'NavigationMenuContent';
 
 export interface NavigationMenuViewportProps extends React.HTMLAttributes<HTMLDivElement> {}
 
-const NavigationMenuViewport = React.forwardRef<HTMLDivElement, NavigationMenuViewportProps>(({ className = '', children, ...props }, ref) => {
-	const { activeValue, viewportRef } = useNavigationMenuContext();
+const NavigationMenuViewport = React.forwardRef<HTMLDivElement, NavigationMenuViewportProps>(({ className = '', onMouseEnter, children, ...props }, ref) => {
+	const { activeValue, viewportRef, cancelCloseTimer } = useNavigationMenuContext();
 	const state = getNavigationMenuState(activeValue !== undefined);
 	const classes = [styles[navigationMenuStyleKeys.viewport], className].filter(Boolean).join(' ');
 
+	function handleMouseEnter(event: React.MouseEvent<HTMLDivElement>) {
+		onMouseEnter?.(event);
+		if (!event.defaultPrevented) {
+			cancelCloseTimer();
+		}
+	}
+
 	return (
-		<div ref={ref} data-state={state} className={classes} {...props}>
+		<div ref={ref} data-state={state} className={classes} onMouseEnter={handleMouseEnter} {...props}>
 			<div ref={viewportRef} className={styles[navigationMenuStyleKeys.viewportInner]}>
 				{children}
 			</div>

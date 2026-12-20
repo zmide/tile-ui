@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, createUniqueId, onCleanup, splitProps, type JSX } from 'solid-js';
-import { Portal, isServer } from 'solid-js/web';
+import { Portal } from 'solid-js/web';
 import { comboboxStyleKeys, filterComboboxItems, getSelectPosition, getSelectState, moveComboboxIndex } from '@tile-ui/core';
 import type { ComboboxBaseProps, ComboboxItem } from '@tile-ui/core';
 import {
@@ -110,7 +110,7 @@ export function Combobox(props: ComboboxProps) {
 	const empty = () => filtered().length === 0;
 	const selected = () => local.items.find((item) => item.value === value());
 	let trigger: HTMLButtonElement | undefined;
-	let content: HTMLDivElement | undefined;
+	const [content, setContent] = createSignal<HTMLDivElement>();
 	let input: HTMLInputElement | undefined;
 	const parentScope = usePortalScope();
 	const mount = () => resolvePortalContainer(parentScope, local.container);
@@ -128,7 +128,7 @@ export function Combobox(props: ComboboxProps) {
 	};
 	const positioner = createAnchoredPosition({
 		anchor: () => trigger,
-		content: () => content,
+		content,
 		container: () => {
 			const container = mount();
 			const ElementConstructor = isNodeValue(container) ? container.ownerDocument?.defaultView?.Element : undefined;
@@ -136,14 +136,15 @@ export function Combobox(props: ComboboxProps) {
 		},
 		open,
 		onPosition: ({ anchorRect, contentRect, containerRect, direction }) => {
-			if (!content) return;
+			const element = content();
+			if (!element) return;
 			const next = getSelectPosition({ triggerRect: anchorRect, contentSize: contentRect, viewport: containerRect, sideOffset: 4, align: 'start', rtl: direction === 'rtl' });
-			content.style.left = `${next.left + containerRect.left}px`;
-			content.style.top = `${next.top + containerRect.top}px`;
+			element.style.left = `${next.left + containerRect.left}px`;
+			element.style.top = `${next.top + containerRect.top}px`;
 		},
 	});
 	createEffect(() => {
-		if (!open()) return;
+		if (!open() || !content()) return;
 		queueMicrotask(() => {
 			positioner.recompute();
 			const items = enabled();
@@ -153,11 +154,12 @@ export function Combobox(props: ComboboxProps) {
 		});
 	});
 	createEffect(() => {
-		if (!open() || !content) return;
-		const removeBranch = scope.addBranch(content);
+		const element = content();
+		if (!open() || !element) return;
+		const removeBranch = scope.addBranch(element);
 		let restore = true;
 		const layer = registerDismissableLayer({
-			element: () => content,
+			element: content,
 			branches: () => (trigger ? [trigger] : []),
 			portalScope: scope,
 			onFocusOutside: () => {
@@ -181,88 +183,6 @@ export function Combobox(props: ComboboxProps) {
 		else if (key === 'End') setActive(items.at(-1)!.value);
 		else setActive(items[moveComboboxIndex(current, key === 'ArrowDown' ? 1 : -1, items.length)].value);
 	}
-
-	const popup = (
-		<PortalScopeContext.Provider value={scope}>
-			<div
-				ref={(element) => (content = element)}
-				id={popupId()}
-				hidden={!open()}
-				data-slot="combobox-content"
-				data-state={getSelectState(open())}
-				class={styles[comboboxStyleKeys.content]}>
-				<div class={styles[comboboxStyleKeys.search]}>
-					<input
-						ref={(element) => (input = element)}
-						id={inputId()}
-						role="combobox"
-						aria-autocomplete="list"
-						aria-expanded={open()}
-						aria-controls={contentId()}
-						aria-activedescendant={activeOptionId()}
-						aria-describedby={empty() ? emptyId() : undefined}
-						value={search()}
-						placeholder={local.searchPlaceholder ?? 'Search...'}
-						class={styles[comboboxStyleKeys.searchInput]}
-						onInput={(event) => {
-							setSearch(event.currentTarget.value);
-							queueMicrotask(() => setActive(enabled()[0]?.value));
-						}}
-						onPaste={() => queueMicrotask(() => setActive(enabled()[0]?.value))}
-						onKeyDown={(event) => {
-							if (event.key === 'Tab') {
-								if (event.ctrlKey || event.metaKey || event.altKey) return;
-								event.preventDefault();
-								close();
-								getLogicalTabTarget(trigger, content, event.shiftKey)?.focus();
-							} else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-								event.preventDefault();
-								move(event.key);
-							} else if (event.key === 'Enter') {
-								const item = enabled().find((candidate) => candidate.value === active());
-								if (item) {
-									event.preventDefault();
-									choose(item);
-								}
-							} else if (event.key === 'Escape') {
-								event.preventDefault();
-								close(true);
-							}
-						}}
-					/>
-				</div>
-				<div id={contentId()} role="listbox" data-slot="combobox-list" class={styles[comboboxStyleKeys.list]}>
-					<For each={filtered()}>
-						{(item) => (
-							<div
-								id={optionId(item)}
-								role="option"
-								aria-selected={value() === item.value}
-								aria-disabled={item.disabled || undefined}
-								data-highlighted={active() === item.value || undefined}
-								data-disabled={item.disabled || undefined}
-								data-slot="combobox-item"
-								class={styles[comboboxStyleKeys.item]}
-								onPointerMove={() => !item.disabled && setActive(item.value)}
-								onClick={() => choose(item)}>
-								<span class={styles[comboboxStyleKeys.itemIndicator]}>
-									<Show when={value() === item.value}>
-										<ComboboxCheckIcon />
-									</Show>
-								</span>
-								{item.label}
-							</div>
-						)}
-					</For>
-				</div>
-				<Show when={empty()}>
-					<div id={emptyId()} role="status" data-slot="combobox-empty" class={styles[comboboxStyleKeys.empty]}>
-						{search() ? (local.notFoundText ?? 'No results found.') : (local.emptyText ?? 'No items.')}
-					</div>
-				</Show>
-			</div>
-		</PortalScopeContext.Provider>
-	);
 
 	return (
 		<div
@@ -300,7 +220,87 @@ export function Combobox(props: ComboboxProps) {
 				</span>
 				<ComboboxChevronIcon />
 			</button>
-			{isServer ? <Show when={open()}>{popup}</Show> : <Portal mount={mount()}>{popup}</Portal>}
+			<Portal mount={mount()}>
+				<PortalScopeContext.Provider value={scope}>
+					<div
+						ref={(element) => setContent(element)}
+						id={popupId()}
+						hidden={!open()}
+						data-slot="combobox-content"
+						data-state={getSelectState(open())}
+						class={styles[comboboxStyleKeys.content]}>
+						<div class={styles[comboboxStyleKeys.search]}>
+							<input
+								ref={(element) => (input = element)}
+								id={inputId()}
+								role="combobox"
+								aria-autocomplete="list"
+								aria-expanded={open()}
+								aria-controls={contentId()}
+								aria-activedescendant={activeOptionId()}
+								aria-describedby={empty() ? emptyId() : undefined}
+								value={search()}
+								placeholder={local.searchPlaceholder ?? 'Search...'}
+								class={styles[comboboxStyleKeys.searchInput]}
+								onInput={(event) => {
+									setSearch(event.currentTarget.value);
+									queueMicrotask(() => setActive(enabled()[0]?.value));
+								}}
+								onPaste={() => queueMicrotask(() => setActive(enabled()[0]?.value))}
+								onKeyDown={(event) => {
+									if (event.key === 'Tab') {
+										if (event.ctrlKey || event.metaKey || event.altKey) return;
+										event.preventDefault();
+										close();
+										getLogicalTabTarget(trigger, content(), event.shiftKey)?.focus();
+									} else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+										event.preventDefault();
+										move(event.key);
+									} else if (event.key === 'Enter') {
+										const item = enabled().find((candidate) => candidate.value === active());
+										if (item) {
+											event.preventDefault();
+											choose(item);
+										}
+									} else if (event.key === 'Escape') {
+										event.preventDefault();
+										close(true);
+									}
+								}}
+							/>
+						</div>
+						<div id={contentId()} role="listbox" data-slot="combobox-list" class={styles[comboboxStyleKeys.list]}>
+							<For each={filtered()}>
+								{(item) => (
+									<div
+										id={optionId(item)}
+										role="option"
+										aria-selected={value() === item.value}
+										aria-disabled={item.disabled || undefined}
+										data-highlighted={active() === item.value || undefined}
+										data-disabled={item.disabled || undefined}
+										data-slot="combobox-item"
+										class={styles[comboboxStyleKeys.item]}
+										onPointerMove={() => !item.disabled && setActive(item.value)}
+										onClick={() => choose(item)}>
+										<span class={styles[comboboxStyleKeys.itemIndicator]}>
+											<Show when={value() === item.value}>
+												<ComboboxCheckIcon />
+											</Show>
+										</span>
+										{item.label}
+									</div>
+								)}
+							</For>
+						</div>
+						<Show when={empty()}>
+							<div id={emptyId()} role="status" data-slot="combobox-empty" class={styles[comboboxStyleKeys.empty]}>
+								{search() ? (local.notFoundText ?? 'No results found.') : (local.emptyText ?? 'No items.')}
+							</div>
+						</Show>
+					</div>
+				</PortalScopeContext.Provider>
+			</Portal>
 		</div>
 	);
 }

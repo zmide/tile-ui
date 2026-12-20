@@ -12,7 +12,8 @@ interface InputOtpContextValue {
 	registerSlot: (index: number, element: HTMLInputElement | null) => void;
 	setActiveIndex: (index: number) => void;
 	focusSlot: (index: number) => void;
-	handleInputChange: (index: number, inputValue: string) => void;
+	handleInputChange: (index: number, event: React.ChangeEvent<HTMLInputElement>) => void;
+	handleSlotBlur: (event: React.FocusEvent<HTMLInputElement>) => void;
 	handleSlotKeyDown: (index: number, event: React.KeyboardEvent<HTMLInputElement>) => void;
 	handlePaste: (event: React.ClipboardEvent<HTMLInputElement>) => void;
 }
@@ -39,8 +40,18 @@ const InputOTP = React.forwardRef<HTMLDivElement, InputOTPProps>(
 		const [internalValue, setInternalValue] = useState(defaultValue);
 		const isControlled = value !== undefined;
 		const currentValue = isControlled ? value : internalValue;
-		const [activeIndex, setActiveIndexState] = useState(0);
+		const [activeIndex, setActiveIndexState] = useState(-1);
+		const rootRef = useRef<HTMLDivElement | null>(null);
 		const slotsRef = useRef<(HTMLInputElement | null)[]>([]);
+
+		function setRootRef(element: HTMLDivElement | null) {
+			rootRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
+		}
 
 		function commit(next: string) {
 			const sanitized = Array.from(next)
@@ -72,12 +83,26 @@ const InputOTP = React.forwardRef<HTMLDivElement, InputOTPProps>(
 			setActiveIndexState(index);
 		}, []);
 
-		function handleInputChange(index: number, inputValue: string) {
-			const newChar =
-				Array.from(inputValue)
-					.filter((char) => isOtpCharAllowed(char, mode))
-					.slice(-1)[0] ?? '';
+		const handleSlotBlur = useCallback((event: React.FocusEvent<HTMLInputElement>) => {
+			if (!rootRef.current?.contains(event.relatedTarget as Node | null)) {
+				setActiveIndexState(-1);
+			}
+		}, []);
+
+		function handleInputChange(index: number, event: React.ChangeEvent<HTMLInputElement>) {
+			const raw = event.target.value;
 			const chars = splitOtpValue(currentValue, maxLength);
+			if (raw === '') {
+				chars[index] = '';
+				commit(joinOtpValue(chars, maxLength));
+				return;
+			}
+			const allowed = Array.from(raw).filter((char) => isOtpCharAllowed(char, mode));
+			if (allowed.length === 0) {
+				event.target.value = chars[index] ?? '';
+				return;
+			}
+			const newChar = allowed.slice(-1)[0] ?? '';
 			chars[index] = newChar;
 			commit(joinOtpValue(chars, maxLength));
 			if (newChar) {
@@ -133,12 +158,13 @@ const InputOTP = React.forwardRef<HTMLDivElement, InputOTPProps>(
 			if (pasted.length === 0) {
 				return;
 			}
+			const startIndex = Math.max(0, activeIndex);
 			const chars = splitOtpValue(currentValue, maxLength);
-			for (let i = 0; i < pasted.length && activeIndex + i < maxLength; i++) {
-				chars[activeIndex + i] = pasted[i];
+			for (let i = 0; i < pasted.length && startIndex + i < maxLength; i++) {
+				chars[startIndex + i] = pasted[i];
 			}
 			commit(joinOtpValue(chars, maxLength));
-			const nextIndex = Math.min(activeIndex + pasted.length, maxLength - 1);
+			const nextIndex = Math.min(startIndex + pasted.length, maxLength - 1);
 			focusSlot(nextIndex);
 		}
 
@@ -154,11 +180,12 @@ const InputOTP = React.forwardRef<HTMLDivElement, InputOTPProps>(
 					setActiveIndex,
 					focusSlot,
 					handleInputChange,
+					handleSlotBlur,
 					handleSlotKeyDown,
 					handlePaste,
 				}}>
 				<div
-					ref={ref}
+					ref={setRootRef}
 					data-slot="input-otp"
 					data-disabled={disabled}
 					className={[styles[inputOtpStyleKeys.root], containerClassName, className].filter(Boolean).join(' ')}
@@ -206,7 +233,8 @@ const InputOTPSlot = React.forwardRef<HTMLDivElement, InputOTPSlotProps>(({ clas
 					context.setActiveIndex(index);
 					event.target.select();
 				}}
-				onChange={(event) => context.handleInputChange(index, event.target.value)}
+				onBlur={context.handleSlotBlur}
+				onChange={(event) => context.handleInputChange(index, event)}
 				onKeyDown={(event) => context.handleSlotKeyDown(index, event)}
 				onPaste={context.handlePaste}
 			/>

@@ -77,8 +77,8 @@ function normalizeServerCommandStructure(content: JSX.Element, ownerId: string):
 	const escapedOwner = ownerId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 	const itemPattern = new RegExp(`<div\\b(?=[^>]*data-command-owner="${escapedOwner}")(?=[^>]*data-slot="command-item")(?![^>]* hidden)[^>]*>`);
 	if (!nodes.some((node) => itemPattern.test(node.t))) return null;
-	const emptyPattern = new RegExp(`<div\\b(?=[^>]*data-command-owner="${escapedOwner}")(?=[^>]*data-slot="command-empty")[^>]*>[\\s\\S]*?</div>`, 'g');
-	for (const node of nodes) node.t = node.t.replace(emptyPattern, '');
+	const emptyPattern = new RegExp(`<div\\b(?=[^>]*data-command-owner="${escapedOwner}")(?=[^>]*data-slot="command-empty")(?![^>]*\\shidden(?:=|[\\s>]))[^>]*>`, 'g');
+	for (const node of nodes) node.t = node.t.replace(emptyPattern, (tag) => tag.replace(/>$/, ' hidden>'));
 	return null;
 }
 
@@ -280,11 +280,15 @@ export function CommandEmpty(props: ParentProps<CommandEmptyProps>) {
 	const context = useCommand();
 	const [local, rest] = splitProps(props, ['class', 'children', 'ref']);
 	return (
-		<Show when={context.visibleCount() === 0}>
-			<div {...rest} ref={local.ref} data-command-owner={context.ownerId} data-slot="command-empty" class={`${styles[commandStyleKeys.empty]} ${local.class ?? ''}`}>
-				{local.children}
-			</div>
-		</Show>
+		<div
+			{...rest}
+			ref={local.ref}
+			hidden={context.visibleCount() > 0}
+			data-command-owner={context.ownerId}
+			data-slot="command-empty"
+			class={`${styles[commandStyleKeys.empty]} ${local.class ?? ''}`}>
+			{local.children}
+		</div>
 	);
 }
 
@@ -474,37 +478,40 @@ export function CommandDialog(props: ParentProps<CommandDialogProps>) {
 			focusScope = undefined;
 		});
 	});
-	const body = (
-		<PortalScopeContext.Provider value={scope}>
-			<div data-slot="command-dialog-overlay" class={styles[commandStyleKeys.dialogOverlay]} />
-			<div
-				{...rest}
-				ref={bindContent}
-				id={contentId()}
-				role="dialog"
-				aria-modal="true"
-				aria-label={local['aria-label']}
-				aria-labelledby={local['aria-labelledby'] ?? (local['aria-label'] ? undefined : `${baseId}-title`)}
-				aria-describedby={local['aria-describedby'] ?? `${baseId}-description`}
-				tabIndex={-1}
-				data-slot="command-dialog-content"
-				class={`${styles[commandStyleKeys.dialogContent]} ${local.class ?? ''}`}>
-				<h2 id={`${baseId}-title`} class={styles[commandStyleKeys.dialogTitle]}>
-					{local.title ?? 'Command Palette'}
-				</h2>
-				<p id={`${baseId}-description`} class={styles[commandStyleKeys.dialogDescription]}>
-					{local.description ?? 'Search for a command to run...'}
-				</p>
-				{local.children}
-				<Show when={local.showCloseButton !== false}>
-					<button ref={(element) => (closeButton = element)} type="button" aria-label="Close" class={styles[commandStyleKeys.dialogClose]} onClick={close}>
-						×
-					</button>
-				</Show>
-			</div>
-		</PortalScopeContext.Provider>
+	return (
+		<Show when={local.open}>
+			<Portal mount={mount()}>
+				<PortalScopeContext.Provider value={scope}>
+					<div data-slot="command-dialog-overlay" class={styles[commandStyleKeys.dialogOverlay]} />
+					<div
+						{...rest}
+						ref={bindContent}
+						id={contentId()}
+						role="dialog"
+						aria-modal="true"
+						aria-label={local['aria-label']}
+						aria-labelledby={local['aria-labelledby'] ?? (local['aria-label'] ? undefined : `${baseId}-title`)}
+						aria-describedby={local['aria-describedby'] ?? `${baseId}-description`}
+						tabIndex={-1}
+						data-slot="command-dialog-content"
+						class={`${styles[commandStyleKeys.dialogContent]} ${local.class ?? ''}`}>
+						<h2 id={`${baseId}-title`} class={styles[commandStyleKeys.dialogTitle]}>
+							{local.title ?? 'Command Palette'}
+						</h2>
+						<p id={`${baseId}-description`} class={styles[commandStyleKeys.dialogDescription]}>
+							{local.description ?? 'Search for a command to run...'}
+						</p>
+						{local.children}
+						<Show when={local.showCloseButton !== false}>
+							<button ref={(element) => (closeButton = element)} type="button" aria-label="Close" class={styles[commandStyleKeys.dialogClose]} onClick={close}>
+								×
+							</button>
+						</Show>
+					</div>
+				</PortalScopeContext.Provider>
+			</Portal>
+		</Show>
 	);
-	return <Show when={local.open}>{isServer ? body : <Portal mount={mount()}>{body}</Portal>}</Show>;
 }
 
 export default Command;

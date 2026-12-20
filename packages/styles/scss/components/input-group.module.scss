@@ -5,6 +5,7 @@
 	display: flex;
 	width: 100%;
 	align-items: center;
+	overflow: hidden;
 	border-radius: var(--tile-input-group-radius, #{$radius});
 	border: var(--tile-input-group-border-width, 1px) solid var(--tile-input-group-border, #{$input});
 	transition:
@@ -97,12 +98,14 @@
 	// 对齐方式
 	&[data-align='inline-start'] {
 		order: -1;
-		padding-left: $spacing-3;
+		align-self: stretch;
+		padding-inline: $spacing-3;
 	}
 
 	&[data-align='inline-end'] {
 		order: 1;
-		padding-right: $spacing-3;
+		align-self: stretch;
+		padding-inline: $spacing-3;
 	}
 
 	&[data-align='block-start'] {

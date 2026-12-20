@@ -37,6 +37,7 @@ const DropdownMenuContextKey: InjectionKey<DropdownMenuContext> = Symbol('tile-d
 interface DropdownMenuContentContextValue {
 	itemsRef: Ref<HTMLElement[]>;
 	close: () => void;
+	highlightItem: (element: HTMLElement) => void;
 }
 
 type DropdownMenuContentContext = ComputedRef<DropdownMenuContentContextValue>;
@@ -294,9 +295,27 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 			const itemsRef = ref<HTMLElement[]>([]);
 			const position = ref<{ top: number; left: number } | null>(null);
 
+			function highlightItem(element: HTMLElement) {
+				if (element.getAttribute('data-highlighted') === 'true') {
+					return;
+				}
+				itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
+				element.setAttribute('data-highlighted', 'true');
+			}
+
 			const contentContext = computed<DropdownMenuContentContextValue>(() => ({
 				itemsRef,
-				close: isSub ? () => context.value.setOpen(false) : () => (context.value.closeAll ? context.value.closeAll() : context.value.setOpen(false)),
+				close: () => {
+					if (isSub) {
+						context.value.setOpen(false);
+					} else if (context.value.closeAll) {
+						context.value.closeAll();
+					} else {
+						context.value.setOpen(false);
+					}
+					context.value.triggerRef.value?.focus();
+				},
+				highlightItem,
 			}));
 
 			provide(DropdownMenuContentContextKey, contentContext);
@@ -574,6 +593,13 @@ export const DropdownMenuItem = defineComponent({
 			context.value.close();
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
@@ -586,6 +612,7 @@ export const DropdownMenuItem = defineComponent({
 					'data-disabled': props.disabled,
 					class: styles[dropdownMenuStyleKeys.item],
 					onClick: handleClick,
+					onPointermove: handlePointerMove,
 				}),
 				slots.default?.(),
 			);
@@ -618,7 +645,7 @@ export const DropdownMenuCheckboxItem = defineComponent({
 		});
 
 		function handleClick(event: MouseEvent) {
-			if (props.disabled) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			const next = !isChecked.value;
@@ -629,20 +656,27 @@ export const DropdownMenuCheckboxItem = defineComponent({
 			emit('select', event);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemcheckbox',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getDropdownMenuCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[dropdownMenuStyleKeys.checkboxItem], attrs.class],
+					class: styles[dropdownMenuStyleKeys.checkboxItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[dropdownMenuStyleKeys.indicator] }, [isChecked.value ? dropdownMenuCheckIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -700,27 +734,34 @@ export const DropdownMenuRadioItem = defineComponent({
 		});
 
 		function handleClick(event: MouseEvent) {
-			if (props.disabled) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			group.value.setValue(props.value);
 			emit('select', event);
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitemradio',
 					tabindex: -1,
 					'aria-checked': isChecked.value,
 					'data-checked': getDropdownMenuCheckState(isChecked.value),
 					'data-disabled': props.disabled,
-					class: [styles[dropdownMenuStyleKeys.radioItem], attrs.class],
+					class: styles[dropdownMenuStyleKeys.radioItem],
 					onClick: handleClick,
-				},
+					onPointermove: handlePointerMove,
+				}),
 				[h('span', { class: styles[dropdownMenuStyleKeys.indicator] }, [isChecked.value ? dropdownMenuRadioIcon() : null]), ...(slots.default?.() ?? [])],
 			);
 	},
@@ -804,11 +845,17 @@ export const DropdownMenuSubTrigger = defineComponent({
 			}
 		}
 
+		function handlePointerMove(event: PointerEvent) {
+			if (props.disabled || event.defaultPrevented || !itemRef.value) {
+				return;
+			}
+			context.value.highlightItem(itemRef.value);
+		}
+
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: setRef,
 					role: 'menuitem',
 					tabindex: -1,
@@ -817,11 +864,12 @@ export const DropdownMenuSubTrigger = defineComponent({
 					'data-state': getDropdownMenuState(sub.value.open),
 					'data-inset': props.inset,
 					'data-disabled': props.disabled,
-					class: [styles[dropdownMenuStyleKeys.subTrigger], attrs.class],
+					class: styles[dropdownMenuStyleKeys.subTrigger],
 					onMouseenter: handleMouseEnter,
+					onPointermove: handlePointerMove,
 					onClick: handleClick,
 					onKeydown: handleKeyDown,
-				},
+				}),
 				[...(slots.default?.() ?? []), dropdownMenuChevronIcon()],
 			);
 	},

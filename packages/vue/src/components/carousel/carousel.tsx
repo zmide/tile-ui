@@ -1,4 +1,4 @@
-import { defineComponent, h, inject, onMounted, provide, ref, computed, type InjectionKey, type PropType, type Ref } from 'vue';
+import { computed, defineComponent, h, inject, mergeProps, onMounted, provide, ref, type InjectionKey, type PropType, type Ref } from 'vue';
 import {
 	carouselStyleKeys,
 	getCarouselCanScrollNext,
@@ -174,6 +174,7 @@ export const Carousel = defineComponent({
 
 export const CarouselContent = defineComponent({
 	name: 'CarouselContent',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const { viewportRef, handleScroll } = useCarousel();
 
@@ -190,7 +191,7 @@ export const CarouselContent = defineComponent({
 					onScroll: handleScroll,
 					class: styles[carouselStyleKeys.viewport],
 				},
-				[h('div', { ...attrs, class: [styles[carouselStyleKeys.container], attrs.class] }, slots.default?.())],
+				[h('div', mergeProps(attrs, { class: styles[carouselStyleKeys.container] }), slots.default?.())],
 			);
 	},
 });
@@ -215,44 +216,48 @@ export const CarouselItem = defineComponent({
 
 export const CarouselPrevious = defineComponent({
 	name: 'CarouselPrevious',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const { scrollPrev, canScrollPrev } = useCarousel();
 
 		return () =>
 			h(
 				Button,
-				{
-					...attrs,
+				mergeProps(attrs, {
 					variant: 'outline',
 					size: 'icon',
 					'data-slot': 'carousel-previous',
-					class: [styles[carouselStyleKeys.previous], attrs.class],
+					class: styles[carouselStyleKeys.previous],
 					disabled: !canScrollPrev.value,
 					onClick: scrollPrev,
+				}),
+				{
+					default: () => slots.default?.() ?? [renderArrowIcon(true), h('span', { style: srOnlyStyle }, 'Previous slide')],
 				},
-				[slots.default?.() ?? [renderArrowIcon(true), h('span', { style: srOnlyStyle }, 'Previous slide')]],
 			);
 	},
 });
 
 export const CarouselNext = defineComponent({
 	name: 'CarouselNext',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const { scrollNext, canScrollNext } = useCarousel();
 
 		return () =>
 			h(
 				Button,
-				{
-					...attrs,
+				mergeProps(attrs, {
 					variant: 'outline',
 					size: 'icon',
 					'data-slot': 'carousel-next',
-					class: [styles[carouselStyleKeys.next], attrs.class],
+					class: styles[carouselStyleKeys.next],
 					disabled: !canScrollNext.value,
 					onClick: scrollNext,
+				}),
+				{
+					default: () => slots.default?.() ?? [renderArrowIcon(false), h('span', { style: srOnlyStyle }, 'Next slide')],
 				},
-				[slots.default?.() ?? [renderArrowIcon(false), h('span', { style: srOnlyStyle }, 'Next slide')]],
 			);
 	},
 });

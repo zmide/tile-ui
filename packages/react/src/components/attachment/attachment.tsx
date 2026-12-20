@@ -159,7 +159,7 @@ const Attachment = React.forwardRef<HTMLDivElement, AttachmentProps>(
 				data-state={state}
 				data-size={size}
 				data-orientation={orientation}
-				className={`${styles[styleKeys.base]} ${styles[styleKeys.size]} ${styles[styleKeys.orientation]} ${className}`}
+				className={[styles[styleKeys.base], styles[styleKeys.size], styles[styleKeys.orientation], className].filter(Boolean).join(' ')}
 				{...props}>
 				{children}
 			</div>
@@ -172,7 +172,7 @@ export interface AttachmentGroupProps extends React.HTMLAttributes<HTMLDivElemen
 
 const AttachmentGroup = React.forwardRef<HTMLDivElement, AttachmentGroupProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<div ref={ref} data-slot="attachment-group" className={`${styles[attachmentStyleKeys.group]} ${className}`} {...props}>
+		<div ref={ref} data-slot="attachment-group" className={[styles[attachmentStyleKeys.group], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</div>
 	);
@@ -187,7 +187,12 @@ const AttachmentMedia = React.forwardRef<HTMLDivElement, AttachmentMediaProps>((
 	const styleKeys = getAttachmentMediaStyleKeys(variant);
 
 	return (
-		<div ref={ref} data-slot="attachment-media" data-variant={variant} className={`${styles[styleKeys.base]} ${styles[styleKeys.variant]} ${className}`} {...props}>
+		<div
+			ref={ref}
+			data-slot="attachment-media"
+			data-variant={variant}
+			className={[styles[styleKeys.base], styles[styleKeys.variant], className].filter(Boolean).join(' ')}
+			{...props}>
 			{children}
 		</div>
 	);
@@ -198,7 +203,7 @@ export interface AttachmentContentProps extends React.HTMLAttributes<HTMLDivElem
 
 const AttachmentContent = React.forwardRef<HTMLDivElement, AttachmentContentProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<div ref={ref} data-slot="attachment-content" className={`${styles[attachmentStyleKeys.content]} ${className}`} {...props}>
+		<div ref={ref} data-slot="attachment-content" className={[styles[attachmentStyleKeys.content], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</div>
 	);
@@ -209,7 +214,7 @@ export interface AttachmentTitleProps extends React.HTMLAttributes<HTMLSpanEleme
 
 const AttachmentTitle = React.forwardRef<HTMLSpanElement, AttachmentTitleProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<span ref={ref} data-slot="attachment-title" className={`${styles[attachmentStyleKeys.title]} ${className}`} {...props}>
+		<span ref={ref} data-slot="attachment-title" className={[styles[attachmentStyleKeys.title], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</span>
 	);
@@ -220,7 +225,7 @@ export interface AttachmentDescriptionProps extends React.HTMLAttributes<HTMLSpa
 
 const AttachmentDescription = React.forwardRef<HTMLSpanElement, AttachmentDescriptionProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<span ref={ref} data-slot="attachment-description" className={`${styles[attachmentStyleKeys.description]} ${className}`} {...props}>
+		<span ref={ref} data-slot="attachment-description" className={[styles[attachmentStyleKeys.description], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</span>
 	);
@@ -231,7 +236,7 @@ export interface AttachmentActionsProps extends React.HTMLAttributes<HTMLDivElem
 
 const AttachmentActions = React.forwardRef<HTMLDivElement, AttachmentActionsProps>(({ className = '', children, ...props }, ref) => {
 	return (
-		<div ref={ref} data-slot="attachment-actions" className={`${styles[attachmentStyleKeys.actions]} ${className}`} {...props}>
+		<div ref={ref} data-slot="attachment-actions" className={[styles[attachmentStyleKeys.actions], className].filter(Boolean).join(' ')} {...props}>
 			{children}
 		</div>
 	);
@@ -242,7 +247,13 @@ export interface AttachmentActionProps extends React.ComponentProps<typeof Butto
 
 const AttachmentAction = React.forwardRef<HTMLButtonElement, AttachmentActionProps>(({ className = '', variant, size = 'icon-xs', children, ...props }, ref) => {
 	return (
-		<Button ref={ref} data-slot="attachment-action" variant={variant ?? 'ghost'} size={size} className={`${styles[attachmentStyleKeys.action]} ${className}`} {...props}>
+		<Button
+			ref={ref}
+			data-slot="attachment-action"
+			variant={variant ?? 'ghost'}
+			size={size}
+			className={[styles[attachmentStyleKeys.action], className].filter(Boolean).join(' ')}
+			{...props}>
 			{children}
 		</Button>
 	);
@@ -257,7 +268,12 @@ const AttachmentTrigger = React.forwardRef<HTMLButtonElement, AttachmentTriggerP
 	const Comp = asChild ? Slot : 'button';
 
 	return (
-		<Comp ref={ref} data-slot="attachment-trigger" type={asChild ? undefined : (type ?? 'button')} className={`${styles[attachmentStyleKeys.trigger]} ${className}`} {...props}>
+		<Comp
+			ref={ref}
+			data-slot="attachment-trigger"
+			type={asChild ? undefined : (type ?? 'button')}
+			className={[styles[attachmentStyleKeys.trigger], className].filter(Boolean).join(' ')}
+			{...props}>
 			{children}
 		</Comp>
 	);
@@ -290,7 +306,7 @@ const AttachmentCard = React.forwardRef<HTMLDivElement, AttachmentCardProps>(
 				state={state}
 				size="default"
 				orientation={orientation}
-				className={`${styles[attachmentStyleKeys.card]} ${className}`}
+				className={[styles[attachmentStyleKeys.card], className].filter(Boolean).join(' ')}
 				onClick={(event: React.MouseEvent<HTMLDivElement>) => {
 					onClick?.(event);
 					onPreview?.(event);

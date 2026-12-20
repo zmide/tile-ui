@@ -14,6 +14,7 @@ interface InputOtpContext {
 	focusSlot: (index: number) => void;
 	handleInputChange: (index: number, inputValue: string) => void;
 	handleSlotKeyDown: (index: number, event: KeyboardEvent) => void;
+	handleSlotBlur: (event: FocusEvent) => void;
 	handlePaste: (event: ClipboardEvent) => void;
 }
 
@@ -41,7 +42,8 @@ export const InputOTP = defineComponent({
 		const internalValue = ref(props.defaultValue);
 		const isControlled = computed(() => props.modelValue !== undefined);
 		const currentValue = computed(() => (isControlled.value ? (props.modelValue ?? '') : internalValue.value));
-		const activeIndex = ref(0);
+		const activeIndex = ref(-1);
+		const rootRef = ref<HTMLDivElement | null>(null);
 		const slotInputs: Array<HTMLInputElement | null> = [];
 
 		function commit(next: string) {
@@ -75,10 +77,11 @@ export const InputOTP = defineComponent({
 		}
 
 		function handleInputChange(index: number, inputValue: string) {
-			const newChar =
-				Array.from(inputValue)
-					.filter((char) => isOtpCharAllowed(char, props.mode))
-					.slice(-1)[0] ?? '';
+			const allowed = Array.from(inputValue).filter((char) => isOtpCharAllowed(char, props.mode));
+			if (inputValue.length > 0 && allowed.length === 0) {
+				return;
+			}
+			const newChar = allowed.slice(-1)[0] ?? '';
 			const chars = splitOtpValue(currentValue.value, props.maxLength);
 			chars[index] = newChar;
 			commit(joinOtpValue(chars, props.maxLength));
@@ -87,6 +90,12 @@ export const InputOTP = defineComponent({
 				if (next !== null) {
 					focusSlot(next);
 				}
+			}
+		}
+
+		function handleSlotBlur(event: FocusEvent) {
+			if (!rootRef.value?.contains(event.relatedTarget as Node | null)) {
+				activeIndex.value = -1;
 			}
 		}
 
@@ -135,12 +144,13 @@ export const InputOTP = defineComponent({
 			if (pasted.length === 0) {
 				return;
 			}
+			const startIndex = Math.max(0, activeIndex.value);
 			const chars = splitOtpValue(currentValue.value, props.maxLength);
-			for (let i = 0; i < pasted.length && activeIndex.value + i < props.maxLength; i++) {
-				chars[activeIndex.value + i] = pasted[i];
+			for (let i = 0; i < pasted.length && startIndex + i < props.maxLength; i++) {
+				chars[startIndex + i] = pasted[i];
 			}
 			commit(joinOtpValue(chars, props.maxLength));
-			focusSlot(Math.min(activeIndex.value + pasted.length, props.maxLength - 1));
+			focusSlot(Math.min(startIndex + pasted.length, props.maxLength - 1));
 		}
 
 		provide(InputOtpContextKey, {
@@ -154,10 +164,22 @@ export const InputOTP = defineComponent({
 			focusSlot,
 			handleInputChange,
 			handleSlotKeyDown,
+			handleSlotBlur,
 			handlePaste,
 		});
 
-		return () => h('div', { 'data-slot': 'input-otp', 'data-disabled': props.disabled ? 'true' : 'false', class: styles[inputOtpStyleKeys.root] }, slots.default?.());
+		return () =>
+			h(
+				'div',
+				{
+					ref: rootRef,
+					'data-slot': 'input-otp',
+					'data-disabled': props.disabled ? 'true' : 'false',
+					class: styles[inputOtpStyleKeys.root],
+					onFocusout: handleSlotBlur,
+				},
+				slots.default?.(),
+			);
 	},
 });
 
@@ -204,9 +226,19 @@ export const InputOTPSlot = defineComponent({
 							context.setActiveIndex(props.index);
 							(event.target as HTMLInputElement).select();
 						},
+						onBlur: (event: FocusEvent) => {
+							context.handleSlotBlur(event);
+						},
 						onInput: (event: Event) => {
 							const input = event.target as HTMLInputElement;
-							context.handleInputChange(props.index, input.value);
+							const raw = input.value;
+							const currentChar = context.value.value[props.index] ?? '';
+							const allowed = Array.from(raw).filter((c) => isOtpCharAllowed(c, context.mode.value));
+							if (raw.length > 0 && allowed.length === 0) {
+								input.value = currentChar;
+								return;
+							}
+							context.handleInputChange(props.index, raw);
 							const expected = context.value.value[props.index] ?? '';
 							if (input.value !== expected) {
 								input.value = expected;

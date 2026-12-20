@@ -204,7 +204,7 @@ export function FormLabel(props: ParentProps<FormLabelProps>) {
 		<Label
 			{...rest}
 			data-slot="form-label"
-			data-error={field.error() ? '' : undefined}
+			data-error={field.error() ? 'true' : 'false'}
 			for={local.for ?? field.formItemId()}
 			required={field.isRequired()}
 			class={`${styles[formStyleKeys.label]} ${local.class ?? ''}`}>

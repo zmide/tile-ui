@@ -96,7 +96,7 @@ export const RadioGroupItem = defineComponent({
 						}
 					},
 				}),
-				h('span', { 'data-state': state.value, class: styles[radioGroupStyleKeys.item] }, [
+				h('span', { 'aria-hidden': 'true', 'data-state': state.value, class: styles[radioGroupStyleKeys.item] }, [
 					h('span', { class: styles[radioGroupStyleKeys.indicator] }, [h('span', { class: styles[radioGroupStyleKeys.dot] })]),
 				]),
 				...(slots.default?.() ?? []),

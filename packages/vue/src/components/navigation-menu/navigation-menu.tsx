@@ -22,6 +22,7 @@ import styles from '@tile-ui/styles/scss/components/navigation-menu.module.scss'
 interface NavigationMenuContextValue {
 	activeValue: string | undefined;
 	setActiveValue: (value: string | undefined) => void;
+	cancelClose: () => void;
 	viewportEnabled: boolean;
 	viewportRef: Ref<HTMLDivElement | null>;
 	setIndicatorRect: (rect: { left: number; width: number } | null) => void;
@@ -95,8 +96,25 @@ export const NavigationMenu = defineComponent({
 		const viewportRef = ref<HTMLDivElement | null>(null);
 		const indicatorRect = ref<{ left: number; width: number } | null>(null);
 		let disposeDocListeners: (() => void) | null = null;
+		let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+		function cancelClose() {
+			if (closeTimer !== null) {
+				clearTimeout(closeTimer);
+				closeTimer = null;
+			}
+		}
+
+		function scheduleClose() {
+			cancelClose();
+			closeTimer = setTimeout(() => {
+				closeTimer = null;
+				setActiveValue(undefined);
+			}, 150);
+		}
 
 		function setActiveValue(next: string | undefined) {
+			cancelClose();
 			if (props.value === undefined) {
 				internalValue.value = next;
 			}
@@ -145,11 +163,15 @@ export const NavigationMenu = defineComponent({
 			{ immediate: true },
 		);
 
-		onBeforeUnmount(cleanupDocListeners);
+		onBeforeUnmount(() => {
+			cancelClose();
+			cleanupDocListeners();
+		});
 
 		const context = computed<NavigationMenuContextValue>(() => ({
 			activeValue: activeValue.value,
 			setActiveValue,
+			cancelClose,
 			viewportEnabled: props.viewport,
 			viewportRef,
 			setIndicatorRect,
@@ -165,9 +187,12 @@ export const NavigationMenu = defineComponent({
 					ref: rootRef,
 					'data-viewport': props.viewport,
 					class: styles[navigationMenuStyleKeys.root],
+					onMouseenter: () => {
+						cancelClose();
+					},
 					onMouseleave: (event: MouseEvent) => {
 						if (!event.defaultPrevented && activeValue.value !== undefined) {
-							setActiveValue(undefined);
+							scheduleClose();
 						}
 					},
 				}),
@@ -331,12 +356,12 @@ export const NavigationMenuContent = defineComponent({
 			const isActive = item.value.isActive;
 			const content = h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					'data-state': getNavigationMenuState(isActive),
 					'data-viewport': context.value.viewportEnabled,
-					class: [styles[navigationMenuStyleKeys.content], attrs.class],
-				},
+					class: styles[navigationMenuStyleKeys.content],
+					onMouseenter: () => context.value.cancelClose(),
+				}),
 				slots.default?.(),
 			);
 
@@ -360,9 +385,15 @@ export const NavigationMenuViewport = defineComponent({
 		const context = useNavigationMenuContext();
 
 		return () =>
-			h('div', { ...attrs, 'data-state': getNavigationMenuState(context.value.activeValue !== undefined), class: [styles[navigationMenuStyleKeys.viewport], attrs.class] }, [
-				h('div', { ref: context.value.viewportRef, class: styles[navigationMenuStyleKeys.viewportInner] }, slots.default?.()),
-			]);
+			h(
+				'div',
+				mergeProps(attrs, {
+					'data-state': getNavigationMenuState(context.value.activeValue !== undefined),
+					class: styles[navigationMenuStyleKeys.viewport],
+					onMouseenter: () => context.value.cancelClose(),
+				}),
+				[h('div', { ref: context.value.viewportRef, class: styles[navigationMenuStyleKeys.viewportInner] }, slots.default?.())],
+			);
 	},
 });
 

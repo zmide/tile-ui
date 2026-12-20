@@ -3,10 +3,14 @@ import { getMessageScrollerButtonStyleKeys, isScrollerNearBottom, messageScrolle
 import type { MessageScrollerButtonBaseProps, MessageScrollerItemBaseProps } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/message-scroller.module.scss';
 
+const MESSAGE_SCROLLER_THRESHOLD = 80;
+
 interface MessageScrollerContextValue {
 	viewportRef: React.RefObject<HTMLElement | null>;
 	contentRef: React.RefObject<HTMLElement | null>;
 	buttonActive: boolean;
+	canScrollStart: boolean;
+	canScrollEnd: boolean;
 	scrollable: boolean;
 	registerViewport: (element: HTMLElement | null) => void;
 	registerContent: (element: HTMLElement | null) => void;
@@ -31,7 +35,8 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 	const viewportRef = useRef<HTMLElement | null>(null);
 	const contentRef = useRef<HTMLElement | null>(null);
 	const stickToBottomRef = useRef(true);
-	const [buttonActive, setButtonActive] = useState(false);
+	const [canScrollStart, setCanScrollStart] = useState(false);
+	const [canScrollEnd, setCanScrollEnd] = useState(false);
 	const [scrollable, setScrollable] = useState(false);
 
 	function registerViewport(element: HTMLElement | null) {
@@ -47,10 +52,11 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 
 	function updateScrollState(viewport: HTMLElement) {
 		const isScrollable = viewport.scrollHeight > viewport.clientHeight;
-		const nearBottom = isScrollerNearBottom(viewport);
+		const nearBottom = isScrollerNearBottom(viewport, MESSAGE_SCROLLER_THRESHOLD);
 		stickToBottomRef.current = nearBottom;
 		setScrollable(isScrollable);
-		setButtonActive(isScrollable && !nearBottom);
+		setCanScrollStart(isScrollable && viewport.scrollTop > MESSAGE_SCROLLER_THRESHOLD);
+		setCanScrollEnd(isScrollable && !nearBottom);
 	}
 
 	function handleViewportScroll() {
@@ -67,7 +73,8 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 		}
 		stickToBottomRef.current = true;
 		scrollScrollerToEnd(viewport, behavior);
-		setButtonActive(false);
+		setCanScrollEnd(false);
+		setCanScrollStart(viewport.scrollHeight - viewport.clientHeight > MESSAGE_SCROLLER_THRESHOLD);
 	}
 
 	function scrollToStart(behavior: ScrollBehavior = 'smooth') {
@@ -77,6 +84,8 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 		}
 		stickToBottomRef.current = false;
 		scrollScrollerToStart(viewport, behavior);
+		setCanScrollStart(false);
+		setCanScrollEnd(viewport.scrollHeight - viewport.clientHeight > MESSAGE_SCROLLER_THRESHOLD);
 	}
 
 	useEffect(() => {
@@ -100,7 +109,19 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 
 	return (
 		<MessageScrollerContext.Provider
-			value={{ viewportRef, contentRef, buttonActive, scrollable, registerViewport, registerContent, handleViewportScroll, scrollToEnd, scrollToStart }}>
+			value={{
+				viewportRef,
+				contentRef,
+				buttonActive: canScrollEnd,
+				canScrollStart,
+				canScrollEnd,
+				scrollable,
+				registerViewport,
+				registerContent,
+				handleViewportScroll,
+				scrollToEnd,
+				scrollToStart,
+			}}>
 			{children}
 		</MessageScrollerContext.Provider>
 	);
@@ -211,34 +232,43 @@ export interface MessageScrollerButtonProps extends React.ButtonHTMLAttributes<H
 	children?: React.ReactNode;
 }
 
-const MessageScrollerButton = React.forwardRef<HTMLButtonElement, MessageScrollerButtonProps>(({ className = '', direction = 'end', children, onClick, ...props }, ref) => {
-	const context = useMessageScrollerContext();
-	const styleKeys = getMessageScrollerButtonStyleKeys(direction);
+const MessageScrollerButton = React.forwardRef<HTMLButtonElement, MessageScrollerButtonProps>(
+	({ className = '', direction = 'end', disabled, tabIndex, 'aria-hidden': ariaHidden, children, onClick, ...props }, ref) => {
+		const context = useMessageScrollerContext();
+		const styleKeys = getMessageScrollerButtonStyleKeys(direction);
+		const isActive = direction === 'start' ? context.canScrollStart : context.canScrollEnd;
 
-	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-		if (direction === 'end') {
-			context.scrollToEnd();
-		} else {
-			context.scrollToStart();
+		function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
+			if (!isActive || disabled) {
+				return;
+			}
+			if (direction === 'end') {
+				context.scrollToEnd();
+			} else {
+				context.scrollToStart();
+			}
+			onClick?.(event);
 		}
-		onClick?.(event);
-	}
 
-	return (
-		<button
-			ref={ref}
-			type="button"
-			data-slot="message-scroller-button"
-			data-direction={direction}
-			data-active={context.buttonActive}
-			aria-label={direction === 'end' ? 'Scroll to end' : 'Scroll to start'}
-			className={[styles[styleKeys.base], styles[styleKeys.direction], className].filter(Boolean).join(' ')}
-			onClick={handleClick}
-			{...props}>
-			{children ?? <ArrowDownIcon />}
-		</button>
-	);
-});
+		return (
+			<button
+				ref={ref}
+				type="button"
+				data-slot="message-scroller-button"
+				data-direction={direction}
+				data-active={isActive}
+				disabled={disabled || !isActive}
+				tabIndex={isActive ? tabIndex : -1}
+				aria-hidden={isActive ? ariaHidden : 'true'}
+				aria-label={direction === 'end' ? 'Scroll to end' : 'Scroll to start'}
+				className={[styles[styleKeys.base], styles[styleKeys.direction], className].filter(Boolean).join(' ')}
+				onClick={handleClick}
+				{...props}>
+				{children ?? <ArrowDownIcon />}
+			</button>
+		);
+	},
+);
 MessageScrollerButton.displayName = 'MessageScrollerButton';
 
 function useMessageScroller() {

@@ -39,18 +39,20 @@ Avatar.displayName = 'Avatar';
 
 export interface AvatarImageProps extends React.ImgHTMLAttributes<HTMLImageElement>, AvatarImageBaseProps {}
 
-const AvatarImage = React.forwardRef<HTMLImageElement, AvatarImageProps>(({ className = '', onLoad, onError, ...props }, ref) => {
-	const context = useAvatarContext();
+const AvatarImage = React.forwardRef<HTMLImageElement, AvatarImageProps>(({ className = '', style, hidden, onLoad, onError, ...props }, ref) => {
+	const { status, setStatus, setHasImage } = useAvatarContext();
 	const imgRef = useRef<HTMLImageElement | null>(null);
 
 	useEffect(() => {
-		context.setHasImage(true);
+		setHasImage(true);
 
 		const img = imgRef.current;
 		if (img && img.complete) {
-			context.setStatus(img.naturalWidth > 0 ? 'loaded' : 'error');
+			setStatus(img.naturalWidth > 0 ? 'loaded' : 'error');
+		} else {
+			setStatus('loading');
 		}
-	}, [context]);
+	}, [props.src, setHasImage, setStatus]);
 
 	function setRef(element: HTMLImageElement | null) {
 		imgRef.current = element;
@@ -63,16 +65,28 @@ const AvatarImage = React.forwardRef<HTMLImageElement, AvatarImageProps>(({ clas
 	}
 
 	function handleLoad(event: React.SyntheticEvent<HTMLImageElement>) {
-		context.setStatus('loaded');
+		setStatus('loaded');
 		onLoad?.(event);
 	}
 
 	function handleError(event: React.SyntheticEvent<HTMLImageElement>) {
-		context.setStatus('error');
+		setStatus('error');
 		onError?.(event);
 	}
 
-	return <img ref={setRef} className={`${styles[avatarStyleKeys.image]} ${className}`} onLoad={handleLoad} onError={handleError} {...props} />;
+	const isHidden = hidden ?? status !== 'loaded';
+
+	return (
+		<img
+			ref={setRef}
+			hidden={isHidden}
+			className={`${styles[avatarStyleKeys.image]} ${className}`}
+			style={isHidden ? { ...style, display: 'none' } : style}
+			onLoad={handleLoad}
+			onError={handleError}
+			{...props}
+		/>
+	);
 });
 AvatarImage.displayName = 'AvatarImage';
 
