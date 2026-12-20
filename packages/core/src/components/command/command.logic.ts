@@ -44,8 +44,10 @@ export function matchCommandItem(item: CommandItemDef, query: string): boolean {
  * 过滤命令项 (支持自定义 filter)
  */
 export function filterCommandItems(items: CommandItemDef[], query: string, filter?: CommandFilterFn): CommandItemDef[] {
-	const predicate: CommandFilterFn = filter ?? ((value, search, keywords) => matchCommandItem({ value, keywords }, search));
-	return items.filter((item) => predicate(item.value, query, item.keywords));
+	if (filter) {
+		return items.filter((item) => filter(item.value, query, item.keywords));
+	}
+	return items.filter((item) => matchCommandItem(item, query));
 }
 
 /**

@@ -141,6 +141,37 @@ export interface SheetContentProps extends React.HTMLAttributes<HTMLDivElement> 
 	container?: PortalContainer;
 }
 
+const BODY_SCROLL_LOCK_KEY = Symbol.for('tile-ui:body-scroll-lock');
+
+interface BodyScrollLockState {
+	count: number;
+	previousOverflow: string;
+}
+
+function lockBodyScroll(): () => void {
+	if (typeof document === 'undefined') {
+		return () => {};
+	}
+	const holder = document as Document & { [BODY_SCROLL_LOCK_KEY]?: BodyScrollLockState };
+	const state = (holder[BODY_SCROLL_LOCK_KEY] ??= { count: 0, previousOverflow: '' });
+	if (state.count === 0) {
+		state.previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+	}
+	state.count += 1;
+	let released = false;
+	return () => {
+		if (released) {
+			return;
+		}
+		released = true;
+		state.count = Math.max(0, state.count - 1);
+		if (state.count === 0) {
+			document.body.style.overflow = state.previousOverflow;
+		}
+	};
+}
+
 const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
 	({ className = '', side = 'right', showCloseButton = true, container, style, children, ...props }, ref) => {
 		const { open, close, titleId, descriptionId } = useSheetContext();
@@ -164,8 +195,7 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
 			}
 
 			const previouslyFocused = document.activeElement as HTMLElement | null;
-			const previousOverflow = document.body.style.overflow;
-			document.body.style.overflow = 'hidden';
+			const unlockScroll = lockBodyScroll();
 
 			const handleKeyDown = (event: KeyboardEvent) => {
 				if (event.key === 'Escape') {
@@ -211,7 +241,7 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
 			}
 
 			return () => {
-				document.body.style.overflow = previousOverflow;
+				unlockScroll();
 				document.removeEventListener('keydown', handleKeyDown);
 				previouslyFocused?.focus();
 			};
@@ -219,6 +249,7 @@ const SheetContent = React.forwardRef<HTMLDivElement, SheetContentProps>(
 
 		useEffect(() => {
 			if (!open) {
+				setIsVisible(false);
 				return;
 			}
 

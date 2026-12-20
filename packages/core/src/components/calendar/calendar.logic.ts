@@ -76,12 +76,16 @@ export function isToday(date: Date): boolean {
 	return isSameDay(date, new Date());
 }
 
+function startOfDayTime(date: Date): number {
+	return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
 /**
- * 判断日期是否位于 from 与 to 之间（含端点）
+ * 判断日期是否位于 from 与 to 之间（含端点，按本地自然日比较）
  */
 export function isDateBetween(date: Date, from: Date, to: Date): boolean {
-	const time = date.getTime();
-	return time >= from.getTime() && time <= to.getTime();
+	const time = startOfDayTime(date);
+	return time >= startOfDayTime(from) && time <= startOfDayTime(to);
 }
 
 /**
@@ -94,7 +98,7 @@ export function isDateInRange(date: Date, range: CalendarRange | undefined): boo
 	if (!range.to) {
 		return isSameDay(date, range.from);
 	}
-	if (range.from.getTime() > range.to.getTime()) {
+	if (startOfDayTime(range.from) > startOfDayTime(range.to)) {
 		return isDateBetween(date, range.to, range.from);
 	}
 	return isDateBetween(date, range.from, range.to);
@@ -248,7 +252,7 @@ export function selectCalendarDay(mode: CalendarMode, selection: CalendarSelecti
 		return { from: day };
 	}
 	if (range.from) {
-		if (day.getTime() < range.from.getTime()) {
+		if (startOfDayTime(day) < startOfDayTime(range.from)) {
 			return { from: day };
 		}
 		return { from: range.from, to: day };

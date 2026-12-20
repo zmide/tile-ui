@@ -60,7 +60,7 @@ const Command = React.forwardRef<HTMLDivElement, CommandProps>(({ className = ''
 
 	const renderDataItems = (defs: { value: string; label?: string; keywords?: string[]; disabled?: boolean; shortcut?: string }[]) =>
 		defs.map((item) => (
-			<CommandItem key={item.value} value={item.value} keywords={item.keywords} disabled={item.disabled}>
+			<CommandItem key={item.value} value={item.value} keywords={item.label ? [...(item.keywords ?? []), item.label] : item.keywords} disabled={item.disabled}>
 				{item.label ?? item.value}
 				{item.shortcut ? <CommandShortcut>{item.shortcut}</CommandShortcut> : null}
 			</CommandItem>
@@ -165,10 +165,14 @@ CommandInput.displayName = 'CommandInput';
 
 export interface CommandListProps extends React.HTMLAttributes<HTMLDivElement> {}
 
-const CommandList = React.forwardRef<HTMLDivElement, CommandListProps>(({ className = '', children, ...props }, ref) => {
+const CommandList = React.forwardRef<HTMLDivElement, CommandListProps>(({ className = '', onKeyDown, children, ...props }, ref) => {
 	const { itemsRef, loop } = useCommandContext();
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		onKeyDown?.(event);
+		if (event.defaultPrevented) {
+			return;
+		}
 		const items = itemsRef.current.filter((item) => !item.hasAttribute('hidden') && item.getAttribute('data-disabled') !== 'true');
 		if (items.length === 0) {
 			return;
@@ -213,7 +217,7 @@ const CommandList = React.forwardRef<HTMLDivElement, CommandListProps>(({ classN
 	}
 
 	return (
-		<div ref={ref} className={`${styles[commandStyleKeys.list]} ${className}`} onKeyDown={handleKeyDown} {...props}>
+		<div ref={ref} className={`${styles[commandStyleKeys.list]} ${className}`} {...props} onKeyDown={handleKeyDown}>
 			{children}
 		</div>
 	);
@@ -257,7 +261,7 @@ export interface CommandItemProps extends Omit<React.HTMLAttributes<HTMLDivEleme
 	onSelect?: (value: string) => void;
 }
 
-const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ className = '', value, keywords, disabled = false, onSelect, children, ...props }, ref) => {
+const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ className = '', value, keywords, disabled = false, onSelect, onClick, children, ...props }, ref) => {
 	const context = useCommandContext();
 	const itemRef = useRef<HTMLDivElement | null>(null);
 	const { filter: filterFn, search, itemsRef, reportVisibility } = context;
@@ -281,10 +285,12 @@ const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ classN
 	}, [itemsRef]);
 
 	useEffect(() => {
-		if (matches) {
-			reportVisibility(true);
-			return () => reportVisibility(false);
+		if (!matches) {
+			itemRef.current?.removeAttribute('data-selected');
+			return;
 		}
+		reportVisibility(true);
+		return () => reportVisibility(false);
 	}, [matches, reportVisibility]);
 
 	function setRef(element: HTMLDivElement | null) {
@@ -296,8 +302,9 @@ const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ classN
 		}
 	}
 
-	function handleClick() {
-		if (disabled) {
+	function handleClick(event: React.MouseEvent<HTMLDivElement>) {
+		onClick?.(event);
+		if (event.defaultPrevented || disabled) {
 			return;
 		}
 		onSelect?.(value);
@@ -305,7 +312,7 @@ const CommandItem = React.forwardRef<HTMLDivElement, CommandItemProps>(({ classN
 
 	const classes = [styles[commandStyleKeys.item], className].filter(Boolean).join(' ');
 	return (
-		<div ref={setRef} tabIndex={-1} hidden={!matches} data-disabled={disabled} className={classes} onClick={handleClick} {...props}>
+		<div ref={setRef} tabIndex={-1} hidden={!matches} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
 			{children}
 		</div>
 	);
@@ -354,6 +361,22 @@ const CommandDialog = ({
 	children,
 }: CommandDialogProps) => {
 	const portalContainer = usePortalContainer(container);
+
+	useEffect(() => {
+		if (!open || typeof document === 'undefined') {
+			return;
+		}
+
+		function handleDocumentKeyDown(event: KeyboardEvent) {
+			if (event.key === 'Escape') {
+				onOpenChange?.(false);
+			}
+		}
+
+		document.addEventListener('keydown', handleDocumentKeyDown);
+		return () => document.removeEventListener('keydown', handleDocumentKeyDown);
+	}, [open, onOpenChange]);
+
 	if (!open) {
 		return null;
 	}

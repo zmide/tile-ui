@@ -68,6 +68,7 @@ export const Combobox = defineComponent({
 		const internalValue = ref(props.defaultValue);
 		const triggerRef = ref<HTMLButtonElement | null>(null);
 		const contentRef = ref<HTMLElement | null>(null);
+		const searchInputRef = ref<HTMLInputElement | null>(null);
 		const contentId = `tile-combobox-${useId()}`;
 
 		const currentValue = computed(() => (props.value !== undefined ? props.value : internalValue.value));
@@ -116,6 +117,7 @@ export const Combobox = defineComponent({
 				if (event.key === 'Escape') {
 					event.preventDefault();
 					setOpenState(false);
+					triggerRef.value?.focus();
 				}
 				return;
 			}
@@ -140,7 +142,6 @@ export const Combobox = defineComponent({
 					activeValue.value = enabledItems[enabledItems.length - 1].value;
 					break;
 				case 'Enter':
-				case ' ':
 					event.preventDefault();
 					handleSelect(enabledItems[currentIndex >= 0 ? currentIndex : 0]);
 					break;
@@ -171,11 +172,15 @@ export const Combobox = defineComponent({
 		}
 
 		function handleOpen() {
-			// 内容通过 Teleport 条件渲染，需等组件挂载后再定位，否则 contentRef 为空、弹层停留在文档末尾。
-			nextTick(() => updatePosition());
+			// 内容通过 Teleport 条件渲染，需等组件挂载后再定位并聚焦搜索框。
+			nextTick(() => {
+				updatePosition();
+				searchInputRef.value?.focus();
+			});
 			window.addEventListener('resize', updatePosition);
 			document.addEventListener('scroll', updatePosition, true);
 
+			disposeDocListeners?.();
 			function handlePointerDown(event: PointerEvent) {
 				const target = event.target as Node | null;
 				const content = contentRef.value;
@@ -238,6 +243,7 @@ export const Combobox = defineComponent({
 				[
 					h('div', { class: styles[comboboxStyleKeys.search] }, [
 						h('input', {
+							ref: searchInputRef,
 							role: 'combobox',
 							'aria-expanded': open.value,
 							'aria-controls': contentId,

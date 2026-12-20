@@ -11,11 +11,17 @@ export function generateId(prefix: string = 'tile'): string {
 export function deepMerge<T extends Record<string, unknown>>(target: T, source: Partial<T>): T {
 	const result = { ...target };
 
-	for (const key in source) {
-		if (source[key] && typeof source[key] === 'object' && !Array.isArray(source[key])) {
-			result[key] = deepMerge(target[key] as Record<string, unknown>, source[key] as Record<string, unknown>) as T[Extract<keyof T, string>];
+	for (const key of Object.keys(source) as Array<Extract<keyof T, string>>) {
+		if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+			continue;
+		}
+		const sourceValue = source[key];
+		const targetValue = target[key];
+		if (isPlainObject(sourceValue)) {
+			const baseTarget = isPlainObject(targetValue) ? targetValue : {};
+			result[key] = deepMerge(baseTarget, sourceValue) as T[Extract<keyof T, string>];
 		} else {
-			result[key] = source[key] as T[Extract<keyof T, string>];
+			result[key] = sourceValue as T[Extract<keyof T, string>];
 		}
 	}
 
@@ -26,13 +32,14 @@ export function deepMerge<T extends Record<string, unknown>>(target: T, source: 
  * 格式化字节大小
  */
 export function formatBytes(bytes: number, decimals: number = 2): string {
-	if (bytes === 0) return '0 Bytes';
+	if (!Number.isFinite(bytes) || bytes <= 0) return '0 Bytes';
 
 	const k = 1024;
+	const dm = Math.max(0, decimals);
 	const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
-	const i = Math.floor(Math.log(bytes) / Math.log(k));
+	const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
 
-	return parseFloat((bytes / Math.pow(k, i)).toFixed(decimals)) + ' ' + sizes[i];
+	return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
 }
 
 /**
@@ -43,10 +50,14 @@ export function delay(ms: number): Promise<void> {
 }
 
 /**
- * 检查是否是对象
+ * 检查是否是纯对象
  */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+		return false;
+	}
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
 }
 
 /**

@@ -31,7 +31,7 @@
 	transition: all $transition-fast;
 	outline: none;
 
-	&:hover {
+	&:hover:not(:disabled) {
 		text-decoration: var(--tile-accordion-hover-decoration, underline);
 		background-color: var(--tile-accordion-hover-background, transparent);
 	}

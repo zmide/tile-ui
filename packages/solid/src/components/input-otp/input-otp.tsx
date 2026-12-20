@@ -272,6 +272,7 @@ export function InputOTPSlot(props: ParentProps<InputOTPSlotProps>) {
 	const [inputLocal, inputRest] = splitProps(local.inputProps ?? {}, [
 		'class',
 		'id',
+		'ref',
 		'aria-label',
 		'onInput',
 		'onKeyDown',
@@ -321,6 +322,7 @@ export function InputOTPSlot(props: ParentProps<InputOTPSlotProps>) {
 				ref={(element) => {
 					inputElement = element;
 					context.registerSlot(declaredIndex(), element);
+					if (typeof inputLocal.ref === 'function') inputLocal.ref(element);
 				}}
 				id={inputLocal.id ?? `${context.baseId}-slot-${declaredIndex()}`}
 				class={`${inputLocal.class ?? ''} ${local.inputClass ?? ''}`}

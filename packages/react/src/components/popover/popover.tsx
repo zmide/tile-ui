@@ -53,7 +53,7 @@ Popover.displayName = 'Popover';
 
 export interface PopoverTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, PopoverTriggerBaseProps {}
 
-const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTriggerProps>(({ className = '', asChild = false, children, onClick, ...props }, ref) => {
+const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTriggerProps>(({ className = '', asChild = false, type, children, onClick, ...props }, ref) => {
 	const context = usePopoverContext();
 
 	function setRef(element: HTMLElement | null) {
@@ -66,8 +66,10 @@ const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTriggerProps>(
 	}
 
 	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-		context.setOpen(!context.open);
 		onClick?.(event);
+		if (!event.defaultPrevented) {
+			context.setOpen(!context.open);
+		}
 	}
 
 	const Comp = asChild ? Slot : 'button';
@@ -76,13 +78,14 @@ const PopoverTrigger = React.forwardRef<HTMLButtonElement, PopoverTriggerProps>(
 	return (
 		<Comp
 			ref={setRef}
+			type={asChild ? type : (type ?? 'button')}
 			aria-haspopup="dialog"
 			aria-expanded={context.open}
 			aria-controls={context.contentId}
 			data-state={state}
 			className={asChild ? undefined : `${styles[popoverStyleKeys.trigger]} ${className}`}
-			onClick={handleClick}
-			{...props}>
+			{...props}
+			onClick={handleClick}>
 			{children}
 		</Comp>
 	);
@@ -94,7 +97,7 @@ export interface PopoverContentProps extends React.HTMLAttributes<HTMLDivElement
 }
 
 const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
-	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, container, children, ...props }, ref) => {
+	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, container, style, children, ...props }, ref) => {
 		const { open, triggerRef, contentId, setOpen } = usePopoverContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<PopoverPosition | null>(null);
@@ -194,8 +197,8 @@ const PopoverContent = React.forwardRef<HTMLDivElement, PopoverContentProps>(
 				data-side={side}
 				data-align={align}
 				className={classes}
-				style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-				{...props}>
+				{...props}
+				style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}>
 				{children}
 			</div>
 		);

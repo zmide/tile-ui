@@ -29,6 +29,7 @@ export function useWindowSize() {
  */
 export function useMediaQuery(query: string) {
 	const matches = ref(false);
+	let cleanup: (() => void) | null = null;
 
 	onMounted(() => {
 		const media = window.matchMedia(query);
@@ -40,9 +41,14 @@ export function useMediaQuery(query: string) {
 
 		media.addEventListener('change', listener);
 
-		onUnmounted(() => {
+		cleanup = () => {
 			media.removeEventListener('change', listener);
-		});
+		};
+	});
+
+	onUnmounted(() => {
+		cleanup?.();
+		cleanup = null;
 	});
 
 	return matches;
@@ -60,6 +66,7 @@ export function useIsMobile() {
  */
 export function useOnlineStatus() {
 	const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
+	let cleanup: (() => void) | null = null;
 
 	onMounted(() => {
 		const handleOnline = () => {
@@ -72,10 +79,15 @@ export function useOnlineStatus() {
 		window.addEventListener('online', handleOnline);
 		window.addEventListener('offline', handleOffline);
 
-		onUnmounted(() => {
+		cleanup = () => {
 			window.removeEventListener('online', handleOnline);
 			window.removeEventListener('offline', handleOffline);
-		});
+		};
+	});
+
+	onUnmounted(() => {
+		cleanup?.();
+		cleanup = null;
 	});
 
 	return isOnline;
@@ -87,6 +99,7 @@ export function useOnlineStatus() {
 export function useScrollPosition() {
 	const x = ref(0);
 	const y = ref(0);
+	let cleanup: (() => void) | null = null;
 
 	onMounted(() => {
 		function handleScroll() {
@@ -97,9 +110,14 @@ export function useScrollPosition() {
 		window.addEventListener('scroll', handleScroll, { passive: true });
 		handleScroll();
 
-		onUnmounted(() => {
+		cleanup = () => {
 			window.removeEventListener('scroll', handleScroll);
-		});
+		};
+	});
+
+	onUnmounted(() => {
+		cleanup?.();
+		cleanup = null;
 	});
 
 	return { x, y };

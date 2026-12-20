@@ -1,6 +1,6 @@
-import { computed, defineComponent, h, inject, provide, ref, type ComputedRef, type InjectionKey, type PropType } from 'vue';
+import { computed, defineComponent, h, inject, mergeProps, provide, ref, type ComputedRef, type InjectionKey, type PropType } from 'vue';
 import { getToggleGroupItemState, getToggleStyleKeys, toggleGroupStyleKeys, toggleValueInList } from '@tile-ui/core';
-import type { ToggleGroupType, ToggleVariant, ToggleSize } from '@tile-ui/core';
+import type { RadioGroupOrientation, ToggleGroupType, ToggleVariant, ToggleSize } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/toggle-group.module.scss';
 
 type ToggleGroupValue = string | string[];
@@ -8,6 +8,8 @@ type ToggleGroupValue = string | string[];
 interface ToggleGroupContextValue {
 	type: 'single' | 'multiple';
 	value: ToggleGroupValue;
+	disabled: boolean;
+	orientation: RadioGroupOrientation;
 	onItemClick: (itemValue: string) => void;
 }
 
@@ -17,6 +19,7 @@ const ToggleGroupContextKey: InjectionKey<ToggleGroupContext> = Symbol('tile-tog
 
 export const ToggleGroup = defineComponent({
 	name: 'ToggleGroup',
+	inheritAttrs: false,
 	props: {
 		modelValue: {
 			type: [String, Array] as PropType<string | string[]>,
@@ -30,6 +33,14 @@ export const ToggleGroup = defineComponent({
 			type: String as PropType<ToggleGroupType>,
 			default: 'single',
 		},
+		orientation: {
+			type: String as PropType<RadioGroupOrientation>,
+			default: 'horizontal',
+		},
+		disabled: {
+			type: Boolean,
+			default: false,
+		},
 	},
 	emits: ['update:modelValue', 'change'],
 	setup(props, { emit, slots, attrs }) {
@@ -37,6 +48,9 @@ export const ToggleGroup = defineComponent({
 		const currentValue = computed(() => (props.modelValue !== undefined ? props.modelValue : internalValue.value));
 
 		function handleItemClick(itemValue: string) {
+			if (props.disabled) {
+				return;
+			}
 			let next: string | string[];
 
 			if (props.type === 'single') {
@@ -57,18 +71,32 @@ export const ToggleGroup = defineComponent({
 		const context = computed<ToggleGroupContextValue>(() => ({
 			type: props.type,
 			value: currentValue.value,
+			disabled: props.disabled,
+			orientation: props.orientation,
 			onItemClick: handleItemClick,
 		}));
 
 		provide(ToggleGroupContextKey, context);
 
 		return () =>
-			h('div', { ...attrs, role: 'group', 'data-slot': 'toggle-group', 'data-type': props.type, class: [styles[toggleGroupStyleKeys.root], attrs.class] }, slots.default?.());
+			h(
+				'div',
+				mergeProps(attrs, {
+					role: 'group',
+					'aria-disabled': props.disabled ? 'true' : undefined,
+					'data-slot': 'toggle-group',
+					'data-type': props.type,
+					'data-orientation': props.orientation,
+					class: styles[toggleGroupStyleKeys.root],
+				}),
+				slots.default?.(),
+			);
 	},
 });
 
 export const ToggleGroupItem = defineComponent({
 	name: 'ToggleGroupItem',
+	inheritAttrs: false,
 	props: {
 		value: { type: String, required: true },
 		variant: {
@@ -95,28 +123,31 @@ export const ToggleGroupItem = defineComponent({
 					? contextRef.value.value.includes(props.value)
 					: false,
 		);
+		const isDisabled = computed(() => contextRef.value.disabled || props.disabled);
 		const state = computed(() => getToggleGroupItemState(selected.value));
 		const styleKeys = computed(() => getToggleStyleKeys(props.variant, props.size));
 		const classes = computed(() => [styles[toggleGroupStyleKeys.item], styles[styleKeys.value.variant], styles[styleKeys.value.size]]);
 
-		function handleClick() {
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented || isDisabled.value) {
+				return;
+			}
 			contextRef.value.onItemClick(props.value);
 		}
 
 		return () =>
 			h(
 				'button',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					type: 'button',
 					value: props.value,
 					'aria-pressed': selected.value ? 'true' : 'false',
 					'data-state': state.value,
 					'data-active': selected.value,
-					disabled: props.disabled,
-					class: [...classes.value, attrs.class],
+					disabled: isDisabled.value,
+					class: classes.value,
 					onClick: handleClick,
-				},
+				}),
 				slots.default?.(),
 			);
 	},

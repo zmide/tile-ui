@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, type InjectionKey, type PropType, type Ref } from 'vue';
+import { computed, defineComponent, h, inject, mergeProps, onBeforeUnmount, onMounted, provide, ref, watch, type InjectionKey, type PropType, type Ref } from 'vue';
 import { getScrollBarSizeKey, scrollAreaStyleKeys } from '@tile-ui/core';
 import type { ScrollBarOrientation } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/scroll-area.module.scss';
@@ -20,6 +20,7 @@ export const ScrollArea = defineComponent({
 
 export const ScrollBar = defineComponent({
 	name: 'ScrollBar',
+	inheritAttrs: false,
 	props: {
 		orientation: {
 			type: String as PropType<ScrollBarOrientation>,
@@ -37,6 +38,7 @@ export const ScrollBar = defineComponent({
 		const metrics = ref({ size: 0, offset: 0, visible: false });
 		let dragOffset: number | null = null;
 		let observer: ResizeObserver | null = null;
+		let mutationObserver: MutationObserver | null = null;
 		let onScroll: (() => void) | null = null;
 		let onResize: (() => void) | null = null;
 
@@ -79,6 +81,11 @@ export const ScrollBar = defineComponent({
 			}
 		}
 
+		watch(
+			() => props.orientation,
+			() => update(),
+		);
+
 		onMounted(() => {
 			const vp = viewport.value;
 			const track = trackRef.value;
@@ -91,9 +98,15 @@ export const ScrollBar = defineComponent({
 			onResize = () => update();
 			vp.addEventListener('scroll', onScroll, { passive: true });
 			window.addEventListener('resize', onResize);
-			observer = new ResizeObserver(update);
-			observer.observe(vp);
-			observer.observe(track);
+			if (typeof ResizeObserver !== 'undefined') {
+				observer = new ResizeObserver(update);
+				observer.observe(vp);
+				observer.observe(track);
+			}
+			if (typeof MutationObserver !== 'undefined') {
+				mutationObserver = new MutationObserver(update);
+				mutationObserver.observe(vp, { childList: true, subtree: true, characterData: true });
+			}
 		});
 
 		onBeforeUnmount(() => {
@@ -105,9 +118,13 @@ export const ScrollBar = defineComponent({
 				window.removeEventListener('resize', onResize);
 			}
 			observer?.disconnect();
+			mutationObserver?.disconnect();
 		});
 
 		function handlePointerdown(event: PointerEvent) {
+			if (event.defaultPrevented || !metrics.value.visible) {
+				return;
+			}
 			const track = trackRef.value;
 			if (!track) {
 				return;
@@ -124,7 +141,7 @@ export const ScrollBar = defineComponent({
 		}
 
 		function handlePointermove(event: PointerEvent) {
-			if (dragOffset === null) {
+			if (event.defaultPrevented || dragOffset === null) {
 				return;
 			}
 			const track = trackRef.value;
@@ -148,16 +165,16 @@ export const ScrollBar = defineComponent({
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: trackRef,
-					class: [styles[scrollAreaStyleKeys.scrollbar], styles[getScrollBarSizeKey(props.orientation)], attrs.class],
+					class: [styles[scrollAreaStyleKeys.scrollbar], styles[getScrollBarSizeKey(props.orientation)]],
 					'data-orientation': props.orientation,
-					style: { opacity: metrics.value.visible ? 1 : 0 },
+					'data-visible': metrics.value.visible ? 'true' : 'false',
+					style: { opacity: metrics.value.visible ? 1 : 0, pointerEvents: metrics.value.visible ? undefined : 'none' },
 					onPointerdown: handlePointerdown,
 					onPointermove: handlePointermove,
 					onPointerup: handlePointerup,
-				},
+				}),
 				[
 					h('div', {
 						class: styles[scrollAreaStyleKeys.thumb],

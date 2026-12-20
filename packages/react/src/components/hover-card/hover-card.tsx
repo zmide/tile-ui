@@ -13,6 +13,9 @@ interface HoverCardContextValue {
 	openDelay: number;
 	closeDelay: number;
 	setOpen: (open: boolean) => void;
+	scheduleOpen: () => void;
+	scheduleClose: () => void;
+	clearTimers: () => void;
 }
 
 const HoverCardContext = createContext<HoverCardContextValue | null>(null);
@@ -33,6 +36,8 @@ const HoverCard = React.forwardRef<HTMLDivElement, HoverCardProps>(
 		const isOpen = open !== undefined ? open : internalOpen;
 		const triggerRef = useRef<HTMLElement | null>(null);
 		const contentId = useId();
+		const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+		const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 		const setOpen = useCallback(
 			(next: boolean) => {
@@ -44,8 +49,37 @@ const HoverCard = React.forwardRef<HTMLDivElement, HoverCardProps>(
 			[open, onOpenChange],
 		);
 
+		const clearTimers = useCallback(() => {
+			if (openTimer.current) {
+				clearTimeout(openTimer.current);
+				openTimer.current = null;
+			}
+			if (closeTimer.current) {
+				clearTimeout(closeTimer.current);
+				closeTimer.current = null;
+			}
+		}, []);
+
+		const scheduleOpen = useCallback(() => {
+			clearTimers();
+			openTimer.current = setTimeout(() => {
+				openTimer.current = null;
+				setOpen(true);
+			}, openDelay);
+		}, [clearTimers, openDelay, setOpen]);
+
+		const scheduleClose = useCallback(() => {
+			clearTimers();
+			closeTimer.current = setTimeout(() => {
+				closeTimer.current = null;
+				setOpen(false);
+			}, closeDelay);
+		}, [clearTimers, closeDelay, setOpen]);
+
+		useEffect(() => clearTimers, [clearTimers]);
+
 		return (
-			<HoverCardContext.Provider value={{ open: isOpen, triggerRef, contentId, openDelay, closeDelay, setOpen }}>
+			<HoverCardContext.Provider value={{ open: isOpen, triggerRef, contentId, openDelay, closeDelay, setOpen, scheduleOpen, scheduleClose, clearTimers }}>
 				<div ref={ref} className={`${styles[hoverCardStyleKeys.root]} ${className}`} {...props}>
 					{children}
 				</div>
@@ -57,98 +91,75 @@ HoverCard.displayName = 'HoverCard';
 
 export interface HoverCardTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, HoverCardTriggerBaseProps {}
 
-const HoverCardTrigger = React.forwardRef<HTMLButtonElement, HoverCardTriggerProps>(({ className = '', asChild = false, children, onKeyDown, ...props }, ref) => {
-	const context = useHoverCardContext();
-	const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+const HoverCardTrigger = React.forwardRef<HTMLButtonElement, HoverCardTriggerProps>(
+	({ className = '', asChild = false, type, children, onPointerEnter, onPointerLeave, onFocus, onBlur, onKeyDown, ...props }, ref) => {
+		const context = useHoverCardContext();
 
-	function clearOpenTimer() {
-		if (openTimer.current) {
-			clearTimeout(openTimer.current);
-			openTimer.current = null;
+		function handlePointerEnter(event: React.PointerEvent<HTMLButtonElement>) {
+			onPointerEnter?.(event);
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
+			}
 		}
-	}
 
-	function clearCloseTimer() {
-		if (closeTimer.current) {
-			clearTimeout(closeTimer.current);
-			closeTimer.current = null;
+		function handlePointerLeave(event: React.PointerEvent<HTMLButtonElement>) {
+			onPointerLeave?.(event);
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
+			}
 		}
-	}
 
-	function scheduleOpen() {
-		clearOpenTimer();
-		openTimer.current = setTimeout(() => context.setOpen(true), context.openDelay);
-	}
-
-	function scheduleClose() {
-		clearCloseTimer();
-		closeTimer.current = setTimeout(() => context.setOpen(false), context.closeDelay);
-	}
-
-	function handlePointerEnter() {
-		clearCloseTimer();
-		scheduleOpen();
-	}
-
-	function handlePointerLeave() {
-		clearOpenTimer();
-		scheduleClose();
-	}
-
-	function handleFocus() {
-		clearCloseTimer();
-		scheduleOpen();
-	}
-
-	function handleBlur() {
-		clearOpenTimer();
-		scheduleClose();
-	}
-
-	function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
-		if (event.key === 'Escape') {
-			clearOpenTimer();
-			clearCloseTimer();
-			context.setOpen(false);
+		function handleFocus(event: React.FocusEvent<HTMLButtonElement>) {
+			onFocus?.(event);
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
+			}
 		}
-		onKeyDown?.(event);
-	}
 
-	useEffect(() => {
-		return () => {
-			clearOpenTimer();
-			clearCloseTimer();
-		};
-	}, []);
-
-	function setRef(element: HTMLElement | null) {
-		context.triggerRef.current = element;
-		if (typeof ref === 'function') {
-			ref(element as HTMLButtonElement | null);
-		} else if (ref) {
-			ref.current = element as HTMLButtonElement | null;
+		function handleBlur(event: React.FocusEvent<HTMLButtonElement>) {
+			onBlur?.(event);
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
+			}
 		}
-	}
 
-	const Comp = asChild ? Slot : 'button';
-	const state = getHoverCardState(context.open);
+		function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+			if (event.key === 'Escape') {
+				context.clearTimers();
+				context.setOpen(false);
+			}
+			onKeyDown?.(event);
+		}
 
-	return (
-		<Comp
-			ref={setRef}
-			data-state={state}
-			className={asChild ? undefined : `${styles[hoverCardStyleKeys.trigger]} ${className}`}
-			onPointerEnter={handlePointerEnter}
-			onPointerLeave={handlePointerLeave}
-			onFocus={handleFocus}
-			onBlur={handleBlur}
-			onKeyDown={handleKeyDown}
-			{...props}>
-			{children}
-		</Comp>
-	);
-});
+		function setRef(element: HTMLElement | null) {
+			context.triggerRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element as HTMLButtonElement | null);
+			} else if (ref) {
+				ref.current = element as HTMLButtonElement | null;
+			}
+		}
+
+		const Comp = asChild ? Slot : 'button';
+		const state = getHoverCardState(context.open);
+
+		return (
+			<Comp
+				ref={setRef}
+				type={asChild ? type : (type ?? 'button')}
+				data-state={state}
+				className={asChild ? undefined : `${styles[hoverCardStyleKeys.trigger]} ${className}`}
+				{...props}
+				onPointerEnter={handlePointerEnter}
+				onPointerLeave={handlePointerLeave}
+				onFocus={handleFocus}
+				onBlur={handleBlur}
+				onKeyDown={handleKeyDown}>
+				{children}
+			</Comp>
+		);
+	},
+);
 HoverCardTrigger.displayName = 'HoverCardTrigger';
 
 export interface HoverCardContentProps extends React.HTMLAttributes<HTMLDivElement>, HoverCardContentBaseProps {
@@ -156,12 +167,11 @@ export interface HoverCardContentProps extends React.HTMLAttributes<HTMLDivEleme
 }
 
 const HoverCardContent = React.forwardRef<HTMLDivElement, HoverCardContentProps>(
-	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, container, children, ...props }, ref) => {
-		const { open, triggerRef, contentId, closeDelay, setOpen } = useHoverCardContext();
+	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, container, style, onPointerEnter, onPointerLeave, children, ...props }, ref) => {
+		const { open, triggerRef, contentId, setOpen, scheduleClose, clearTimers } = useHoverCardContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<HoverCardPosition | null>(null);
 		const contentRef = useRef<HTMLDivElement | null>(null);
-		const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
 		function setRef(element: HTMLDivElement | null) {
 			contentRef.current = element;
@@ -172,31 +182,19 @@ const HoverCardContent = React.forwardRef<HTMLDivElement, HoverCardContentProps>
 			}
 		}
 
-		function clearCloseTimer() {
-			if (closeTimer.current) {
-				clearTimeout(closeTimer.current);
-				closeTimer.current = null;
+		function handlePointerEnter(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerEnter?.(event);
+			if (!event.defaultPrevented) {
+				clearTimers();
 			}
 		}
 
-		function scheduleClose() {
-			clearCloseTimer();
-			closeTimer.current = setTimeout(() => setOpen(false), closeDelay);
+		function handlePointerLeave(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerLeave?.(event);
+			if (!event.defaultPrevented) {
+				scheduleClose();
+			}
 		}
-
-		function handlePointerEnter() {
-			clearCloseTimer();
-		}
-
-		function handlePointerLeave() {
-			scheduleClose();
-		}
-
-		useEffect(() => {
-			return () => {
-				clearCloseTimer();
-			};
-		}, []);
 
 		useLayoutEffect(() => {
 			if (!open) {
@@ -233,7 +231,7 @@ const HoverCardContent = React.forwardRef<HTMLDivElement, HoverCardContentProps>
 
 			function handleKeyDown(event: KeyboardEvent) {
 				if (event.key === 'Escape') {
-					clearCloseTimer();
+					clearTimers();
 					setOpen(false);
 				}
 			}
@@ -243,7 +241,7 @@ const HoverCardContent = React.forwardRef<HTMLDivElement, HoverCardContentProps>
 			return () => {
 				document.removeEventListener('keydown', handleKeyDown);
 			};
-		}, [open, setOpen]);
+		}, [open, setOpen, clearTimers]);
 
 		const state = getHoverCardState(open);
 		const classes = [styles[hoverCardStyleKeys.content], className].filter(Boolean).join(' ');
@@ -259,10 +257,10 @@ const HoverCardContent = React.forwardRef<HTMLDivElement, HoverCardContentProps>
 				data-side={side}
 				data-align={align}
 				className={classes}
-				style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
+				{...props}
+				style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
 				onPointerEnter={handlePointerEnter}
-				onPointerLeave={handlePointerLeave}
-				{...props}>
+				onPointerLeave={handlePointerLeave}>
 				{children}
 			</div>
 		);

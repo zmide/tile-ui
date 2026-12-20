@@ -196,7 +196,18 @@ export interface DialogContentProps extends JSX.HTMLAttributes<HTMLDivElement> {
  */
 export function DialogContent(props: ParentProps<DialogContentProps>) {
 	const context = useDialog();
-	const [local, rest] = splitProps(props, ['children', 'class', 'showCloseButton', 'container', 'overlayClass', 'id', 'aria-label', 'aria-labelledby', 'aria-describedby']);
+	const [local, rest] = splitProps(props, [
+		'children',
+		'class',
+		'showCloseButton',
+		'container',
+		'overlayClass',
+		'id',
+		'ref',
+		'aria-label',
+		'aria-labelledby',
+		'aria-describedby',
+	]);
 	let contentRef: HTMLDivElement | null = null;
 	const dialogId = Symbol('tile-dialog');
 	const contentId = () => local.id ?? context.contentId();
@@ -290,6 +301,7 @@ export function DialogContent(props: ParentProps<DialogContentProps>) {
 					{...rest}
 					ref={(element) => {
 						contentRef = element;
+						if (typeof local.ref === 'function') local.ref(element);
 					}}
 					id={contentId()}
 					role="dialog"

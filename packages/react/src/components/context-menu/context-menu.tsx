@@ -243,7 +243,7 @@ export interface ContextMenuContentProps extends React.HTMLAttributes<HTMLDivEle
 	container?: PortalContainer;
 }
 
-const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentProps>(({ className = '', container, children, ...props }, ref) => {
+const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentProps>(({ className = '', container, style, onKeyDown, children, ...props }, ref) => {
 	const { open, position, setPosition, triggerRef, closeAll, contentId } = useContextMenuContext();
 	const portalContainer = usePortalContainer(container);
 	const contentRef = useRef<HTMLDivElement | null>(null);
@@ -332,6 +332,10 @@ const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentPr
 	}, [open, closeAll, triggerRef]);
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		onKeyDown?.(event);
+		if (event.defaultPrevented) {
+			return;
+		}
 		const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 		if (items.length === 0) {
 			return;
@@ -382,9 +386,9 @@ const ContextMenuContent = React.forwardRef<HTMLDivElement, ContextMenuContentPr
 				tabIndex={-1}
 				data-state={state}
 				className={classes}
-				style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-				onKeyDown={handleKeyDown}
-				{...props}>
+				{...props}
+				style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+				onKeyDown={handleKeyDown}>
 				{children}
 			</div>
 		</ContextMenuContentContext.Provider>
@@ -444,7 +448,7 @@ ContextMenuShortcut.displayName = 'ContextMenuShortcut';
 export interface ContextMenuItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, ContextMenuItemBaseProps {}
 
 const ContextMenuItem = React.forwardRef<HTMLDivElement, ContextMenuItemProps>(
-	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, children, ...props }, ref) => {
+	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, children, ...props }, ref) => {
 		const { itemsRef, close } = useContextMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 
@@ -469,7 +473,8 @@ const ContextMenuItem = React.forwardRef<HTMLDivElement, ContextMenuItemProps>(
 		}
 
 		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-			if (disabled) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			onSelect?.(event.nativeEvent);
@@ -478,7 +483,7 @@ const ContextMenuItem = React.forwardRef<HTMLDivElement, ContextMenuItemProps>(
 
 		const classes = [styles[contextMenuStyleKeys.item], className].filter(Boolean).join(' ');
 		return (
-			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} onClick={handleClick} {...props}>
+			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
 				{children}
 			</div>
 		);
@@ -730,7 +735,7 @@ export interface ContextMenuSubContentProps extends React.HTMLAttributes<HTMLDiv
 	container?: PortalContainer;
 }
 
-const ContextMenuSubContent = React.forwardRef<HTMLDivElement, ContextMenuSubContentProps>(({ className = '', container, children, ...props }, ref) => {
+const ContextMenuSubContent = React.forwardRef<HTMLDivElement, ContextMenuSubContentProps>(({ className = '', container, style, onKeyDown, children, ...props }, ref) => {
 	const { open, setOpen, triggerRef } = useContextMenuSubContext();
 	const portalContainer = usePortalContainer(container);
 	const [position, setPosition] = useState<ContextMenuPosition | null>(null);
@@ -799,6 +804,10 @@ const ContextMenuSubContent = React.forwardRef<HTMLDivElement, ContextMenuSubCon
 	}, [open, triggerRef, setOpen]);
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		onKeyDown?.(event);
+		if (event.defaultPrevented) {
+			return;
+		}
 		const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 
 		if (event.key === 'Escape' || event.key === 'ArrowLeft') {
@@ -847,9 +856,9 @@ const ContextMenuSubContent = React.forwardRef<HTMLDivElement, ContextMenuSubCon
 				tabIndex={-1}
 				data-state={state}
 				className={classes}
-				style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-				onKeyDown={handleKeyDown}
-				{...props}>
+				{...props}
+				style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+				onKeyDown={handleKeyDown}>
 				{children}
 			</div>
 		</ContextMenuContentContext.Provider>

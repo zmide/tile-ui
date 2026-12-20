@@ -73,7 +73,10 @@
 	position: fixed;
 	z-index: $z-dropdown;
 	min-width: 8rem;
-	overflow: hidden;
+	max-width: calc(100vw - 1rem);
+	max-height: calc(100vh - 1rem);
+	overflow-x: hidden;
+	overflow-y: auto;
 	border-radius: $radius-md;
 	border: 1px solid $border;
 	background-color: $popover;

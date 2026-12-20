@@ -1,4 +1,20 @@
-import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, watch, Teleport, type ComputedRef, type InjectionKey, type PropType, type Ref } from 'vue';
+import {
+	computed,
+	defineComponent,
+	h,
+	inject,
+	mergeProps,
+	onBeforeUnmount,
+	onMounted,
+	provide,
+	ref,
+	watch,
+	Teleport,
+	type ComputedRef,
+	type InjectionKey,
+	type PropType,
+	type Ref,
+} from 'vue';
 import { commandStyleKeys, matchCommandItem } from '@tile-ui/core';
 import type { CommandFilterFn, CommandGroupDef, CommandItemDef } from '@tile-ui/core';
 import { usePortalContainer, type PortalContainer } from '../portal';
@@ -87,19 +103,31 @@ export const Command = defineComponent({
 				content = props.groups.map((group) =>
 					h(CommandGroup, { key: group.value, heading: group.label }, () =>
 						group.items.map((item) =>
-							h(CommandItem, { key: item.value, value: item.value, keywords: item.keywords, disabled: item.disabled }, () => [
-								item.label ?? item.value,
-								item.shortcut ? h(CommandShortcut, () => [item.shortcut]) : null,
-							]),
+							h(
+								CommandItem,
+								{
+									key: item.value,
+									value: item.value,
+									keywords: item.label ? [...(item.keywords ?? []), item.label] : item.keywords,
+									disabled: item.disabled,
+								},
+								() => [item.label ?? item.value, item.shortcut ? h(CommandShortcut, () => [item.shortcut]) : null],
+							),
 						),
 					),
 				);
 			} else if (props.items && props.items.length > 0) {
 				content = props.items.map((item) =>
-					h(CommandItem, { key: item.value, value: item.value, keywords: item.keywords, disabled: item.disabled }, () => [
-						item.label ?? item.value,
-						item.shortcut ? h(CommandShortcut, () => [item.shortcut]) : null,
-					]),
+					h(
+						CommandItem,
+						{
+							key: item.value,
+							value: item.value,
+							keywords: item.label ? [...(item.keywords ?? []), item.label] : item.keywords,
+							disabled: item.disabled,
+						},
+						() => [item.label ?? item.value, item.shortcut ? h(CommandShortcut, () => [item.shortcut]) : null],
+					),
 				);
 			}
 
@@ -120,25 +148,31 @@ export const CommandInput = defineComponent({
 		return () =>
 			h('div', { class: styles[commandStyleKeys.inputWrapper] }, [
 				commandSearchIcon(),
-				h('input', {
-					...attrs,
-					placeholder: props.placeholder,
-					value: context.value.search,
-					onInput: (event: Event) => {
-						context.value.setSearch((event.target as HTMLInputElement).value);
-					},
-					class: [styles[commandStyleKeys.input], attrs.class],
-				}),
+				h(
+					'input',
+					mergeProps(attrs, {
+						placeholder: props.placeholder,
+						value: context.value.search,
+						onInput: (event: Event) => {
+							context.value.setSearch((event.target as HTMLInputElement).value);
+						},
+						class: styles[commandStyleKeys.input],
+					}),
+				),
 			]);
 	},
 });
 
 export const CommandList = defineComponent({
 	name: 'CommandList',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const context = useCommandContext();
 
 		function handleKeyDown(event: KeyboardEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
 			const items = context.value.itemsRef.value.filter((item) => !item.hasAttribute('hidden') && item.getAttribute('data-disabled') !== 'true');
 			if (items.length === 0) {
 				return;
@@ -183,7 +217,7 @@ export const CommandList = defineComponent({
 			}
 		}
 
-		return () => h('div', { ...attrs, class: [styles[commandStyleKeys.list], attrs.class], onKeydown: handleKeyDown }, slots.default?.());
+		return () => h('div', mergeProps(attrs, { class: styles[commandStyleKeys.list], onKeydown: handleKeyDown }), slots.default?.());
 	},
 });
 
@@ -247,6 +281,7 @@ export const CommandItem = defineComponent({
 				if (visible && !wasVisible) {
 					context.value.reportVisibility(true);
 				} else if (!visible && wasVisible) {
+					itemRef.value?.removeAttribute('data-selected');
 					context.value.reportVisibility(false);
 				}
 			},
@@ -260,8 +295,8 @@ export const CommandItem = defineComponent({
 			}
 		});
 
-		function handleClick() {
-			if (props.disabled) {
+		function handleClick(event: MouseEvent) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			emit('select', props.value);
@@ -270,15 +305,14 @@ export const CommandItem = defineComponent({
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					tabindex: -1,
 					hidden: !matches.value,
 					'data-disabled': props.disabled,
-					class: [styles[commandStyleKeys.item], attrs.class],
+					class: styles[commandStyleKeys.item],
 					onClick: handleClick,
-				},
+				}),
 				slots.default?.(),
 			);
 	},
@@ -324,6 +358,36 @@ export const CommandDialog = defineComponent({
 			}
 		}
 
+		let listeningEscape = false;
+
+		function detachEscapeListener() {
+			if (!listeningEscape || typeof document === 'undefined') {
+				return;
+			}
+			listeningEscape = false;
+			document.removeEventListener('keydown', handleKeyDown);
+		}
+
+		watch(
+			() => props.open,
+			(open) => {
+				if (typeof document === 'undefined') {
+					return;
+				}
+				if (open) {
+					if (!listeningEscape) {
+						listeningEscape = true;
+						document.addEventListener('keydown', handleKeyDown);
+					}
+				} else {
+					detachEscapeListener();
+				}
+			},
+			{ immediate: true },
+		);
+
+		onBeforeUnmount(detachEscapeListener);
+
 		return () => {
 			if (!props.open) {
 				return null;
@@ -368,7 +432,7 @@ export const CommandDialog = defineComponent({
 			}
 
 			return h(Teleport, { to: portalContainer.value }, [
-				h('div', { onKeydown: handleKeyDown }, [
+				h('div', [
 					h('div', { class: styles[commandStyleKeys.dialogOverlay], onClick: handleOverlayClick }),
 					h('div', { class: [styles[commandStyleKeys.dialogContent], attrs.class], role: 'dialog', 'aria-modal': 'true' }, dialogChildren),
 				]),

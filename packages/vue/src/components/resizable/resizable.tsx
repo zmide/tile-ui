@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, inject, provide, ref, watch, type InjectionKey, type PropType, type Ref } from 'vue';
+import { computed, defineComponent, h, inject, mergeProps, onBeforeUnmount, provide, ref, watch, type InjectionKey, type PropType, type Ref } from 'vue';
 import { computeResizableSizes, getResizableDirectionCursor, getResizableStorageKey, resizableStyleKeys } from '@tile-ui/core';
 import type { ResizableDirection } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/resizable.module.scss';
@@ -147,6 +147,7 @@ export const ResizablePanel = defineComponent({
 
 export const ResizableHandle = defineComponent({
 	name: 'ResizableHandle',
+	inheritAttrs: false,
 	props: {
 		withHandle: { type: Boolean, default: false },
 	},
@@ -154,9 +155,17 @@ export const ResizableHandle = defineComponent({
 		const { direction, containerRef, registerHandle, resize } = useResizable();
 		const index = registerHandle();
 		const dragging = ref(false);
+		let cleanupDrag: (() => void) | null = null;
+
+		function stopDrag() {
+			cleanupDrag?.();
+			cleanupDrag = null;
+		}
+
+		onBeforeUnmount(stopDrag);
 
 		function handlePointerDown(event: PointerEvent) {
-			if (index < 0) {
+			if (index < 0 || event.defaultPrevented) {
 				return;
 			}
 			event.preventDefault();
@@ -164,10 +173,12 @@ export const ResizableHandle = defineComponent({
 			if (!container) {
 				return;
 			}
+			stopDrag();
 			const dir = direction.value;
 			const rect = container.getBoundingClientRect();
 			const total = dir === 'horizontal' ? rect.width : rect.height;
 			const startCoord = dir === 'horizontal' ? event.clientX : event.clientY;
+			const previousCursor = document.body.style.cursor;
 			let lastDeltaPercent = 0;
 
 			dragging.value = true;
@@ -182,28 +193,60 @@ export const ResizableHandle = defineComponent({
 			}
 
 			function handlePointerUp() {
+				stopDrag();
+			}
+
+			cleanupDrag = () => {
 				dragging.value = false;
-				document.body.style.cursor = '';
+				document.body.style.cursor = previousCursor;
 				window.removeEventListener('pointermove', handlePointerMove);
 				window.removeEventListener('pointerup', handlePointerUp);
-			}
+				window.removeEventListener('pointercancel', handlePointerUp);
+			};
 
 			window.addEventListener('pointermove', handlePointerMove);
 			window.addEventListener('pointerup', handlePointerUp);
+			window.addEventListener('pointercancel', handlePointerUp);
+		}
+
+		function handleKeyDown(event: KeyboardEvent) {
+			if (index < 0 || event.defaultPrevented) {
+				return;
+			}
+			const dir = direction.value;
+			const step = event.shiftKey ? 10 : 5;
+			if (dir === 'horizontal') {
+				if (event.key === 'ArrowLeft') {
+					event.preventDefault();
+					resize(index, -step);
+				} else if (event.key === 'ArrowRight') {
+					event.preventDefault();
+					resize(index, step);
+				}
+			} else {
+				if (event.key === 'ArrowUp') {
+					event.preventDefault();
+					resize(index, -step);
+				} else if (event.key === 'ArrowDown') {
+					event.preventDefault();
+					resize(index, step);
+				}
+			}
 		}
 
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					role: 'separator',
+					tabindex: 0,
 					'aria-orientation': direction.value === 'horizontal' ? 'vertical' : 'horizontal',
 					'data-slot': 'resizable-handle',
 					'data-active': dragging.value ? 'true' : 'false',
-					class: [styles[resizableStyleKeys.handle], attrs.class],
+					class: styles[resizableStyleKeys.handle],
 					onPointerdown: handlePointerDown,
-				},
+					onKeydown: handleKeyDown,
+				}),
 				[slots.default?.(), props.withHandle ? h('div', { class: styles[resizableStyleKeys.handleBar] }, [renderGripIcon()]) : null],
 			);
 	},

@@ -3,6 +3,7 @@ import {
 	defineComponent,
 	h,
 	inject,
+	mergeProps,
 	onBeforeUnmount,
 	onMounted,
 	provide,
@@ -332,16 +333,17 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 			}
 
 			function highlightFirst() {
-				const items = itemsRef.value;
+				const items = itemsRef.value.filter((item) => item.getAttribute('data-disabled') !== 'true');
+				itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
 				if (items.length === 0) {
 					return;
 				}
-				items.forEach((item) => item.removeAttribute('data-highlighted'));
 				items[0].setAttribute('data-highlighted', 'true');
 				items[0].focus();
 			}
 
 			function handleOpen() {
+				handleClose();
 				updatePosition();
 				highlightFirst();
 				window.addEventListener('resize', updatePosition);
@@ -389,6 +391,7 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 						handleClose();
 					}
 				},
+				{ flush: 'post' },
 			);
 
 			watch(
@@ -451,17 +454,11 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 
 			return () => {
 				const open = context.value.open;
-				const userClass = attrs.class;
-				const userStyle = attrs.style;
-				const restAttrs = { ...attrs };
-				delete restAttrs.class;
-				delete restAttrs.style;
 
 				return h(Teleport, { to: portalContainer.value }, [
 					h(
 						'div',
-						{
-							...restAttrs,
+						mergeProps(attrs, {
 							ref: contentRef,
 							id: isSub ? undefined : context.value.contentId,
 							role: 'menu',
@@ -469,10 +466,10 @@ function createMenubarContentBase({ isSub = false }: { isSub?: boolean } = {}) {
 							'data-state': getMenubarState(open),
 							'data-side': props.side,
 							'data-align': props.align,
-							class: [styles[isSub ? menubarStyleKeys.subContent : menubarStyleKeys.content], userClass],
-							style: position.value ? [userStyle, { top: `${position.value.top}px`, left: `${position.value.left}px` }] : userStyle,
+							class: styles[isSub ? menubarStyleKeys.subContent : menubarStyleKeys.content],
+							style: position.value ? { top: `${position.value.top}px`, left: `${position.value.left}px` } : undefined,
 							onKeydown: handleKeyDown,
-						},
+						}),
 						slots.default?.(),
 					),
 				]);
@@ -540,7 +537,7 @@ export const MenubarItem = defineComponent({
 		});
 
 		function handleClick(event: MouseEvent) {
-			if (props.disabled) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			emit('select', event);
@@ -550,17 +547,16 @@ export const MenubarItem = defineComponent({
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitem',
 					tabindex: -1,
 					'data-inset': props.inset,
 					'data-variant': props.variant,
 					'data-disabled': props.disabled,
-					class: [styles[menubarStyleKeys.item], attrs.class],
+					class: styles[menubarStyleKeys.item],
 					onClick: handleClick,
-				},
+				}),
 				slots.default?.(),
 			);
 	},

@@ -42,6 +42,9 @@ export function getNavigationMenuNextIndex(currentIndex: number, itemCount: numb
 	if (itemCount <= 0) {
 		return -1;
 	}
+	if (currentIndex < 0) {
+		return direction === 1 ? 0 : itemCount - 1;
+	}
 	if (loop) {
 		return (currentIndex + direction + itemCount) % itemCount;
 	}

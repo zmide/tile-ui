@@ -43,7 +43,8 @@
 		color: var(--tile-textarea-disabled-color, #{$foreground});
 	}
 
-	&.error {
+	&.error,
+	&[aria-invalid='true'] {
 		border-color: $destructive;
 		box-shadow: var(--tile-textarea-error-shadow, none);
 

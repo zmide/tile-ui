@@ -1,8 +1,10 @@
 import {
+	cloneVNode,
 	computed,
 	defineComponent,
 	h,
 	inject,
+	mergeProps,
 	onBeforeUnmount,
 	onMounted,
 	provide,
@@ -116,6 +118,19 @@ function dropdownMenuChevronIcon() {
 	);
 }
 
+function resolveHtmlElement(value: unknown): HTMLElement | null {
+	if (typeof HTMLElement !== 'undefined' && value instanceof HTMLElement) {
+		return value;
+	}
+	if (value && typeof value === 'object' && '$el' in value) {
+		const el = (value as { $el?: unknown }).$el;
+		if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) {
+			return el;
+		}
+	}
+	return null;
+}
+
 function useDropdownMenuContext(): DropdownMenuContext {
 	const context = inject(DropdownMenuContextKey);
 	if (!context) {
@@ -205,7 +220,10 @@ export const DropdownMenuTrigger = defineComponent({
 	setup(props, { slots, attrs }) {
 		const context = useDropdownMenuContext();
 
-		function handleClick() {
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
 			context.value.setOpen(!context.value.open);
 		}
 
@@ -220,7 +238,9 @@ export const DropdownMenuTrigger = defineComponent({
 		}
 
 		const triggerProps = computed(() => ({
-			ref: context.value.triggerRef,
+			ref: (el: unknown) => {
+				context.value.triggerRef.value = resolveHtmlElement(el);
+			},
 			'aria-haspopup': 'menu',
 			'aria-expanded': context.value.open ? 'true' : 'false',
 			'aria-controls': context.value.contentId,
@@ -233,18 +253,15 @@ export const DropdownMenuTrigger = defineComponent({
 			const child = slots.default?.()[0];
 
 			if (props.asChild && child) {
-				const childProps = (child.props ?? {}) as Record<string, unknown>;
-				return h(child, { ...childProps, ...triggerProps.value });
+				return cloneVNode(child, mergeProps(attrs, triggerProps.value));
 			}
 
 			return h(
 				'button',
-				{
-					...attrs,
-					...triggerProps.value,
+				mergeProps(attrs, triggerProps.value, {
 					type: 'button',
-					class: [styles[dropdownMenuStyleKeys.trigger], attrs.class],
-				},
+					class: styles[dropdownMenuStyleKeys.trigger],
+				}),
 				slots.default?.(),
 			);
 		};
@@ -285,6 +302,14 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 			provide(DropdownMenuContentContextKey, contentContext);
 
 			let disposeDocListeners: (() => void) | null = null;
+			let focusTimer: ReturnType<typeof setTimeout> | null = null;
+
+			function clearFocusTimer() {
+				if (focusTimer !== null) {
+					clearTimeout(focusTimer);
+					focusTimer = null;
+				}
+			}
 
 			function updatePosition() {
 				const trigger = context.value.triggerRef.value;
@@ -307,11 +332,11 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 			}
 
 			function highlightFirst() {
-				const items = itemsRef.value;
+				const items = itemsRef.value.filter((item) => item.getAttribute('data-disabled') !== 'true');
+				itemsRef.value.forEach((item) => item.removeAttribute('data-highlighted'));
 				if (items.length === 0) {
 					return;
 				}
-				items.forEach((item) => item.removeAttribute('data-highlighted'));
 				items[0].setAttribute('data-highlighted', 'true');
 				items[0].focus();
 			}
@@ -319,21 +344,27 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 			// 菜单从 hidden 过渡到 visible 需要几十毫秒，期间元素不可聚焦，
 			// 因此轮询到可见后再聚焦首个菜单项，保证键盘导航可用。
 			function focusFirstItemWhenVisible() {
+				clearFocusTimer();
 				const deadline = Date.now() + 300;
 				const tryFocus = () => {
-					const item = itemsRef.value[0];
+					focusTimer = null;
+					if (!context.value.open) {
+						return;
+					}
+					const item = itemsRef.value.find((candidate) => candidate.getAttribute('data-disabled') !== 'true');
 					if (item && getComputedStyle(item).visibility !== 'hidden') {
 						highlightFirst();
 						return;
 					}
 					if (Date.now() < deadline) {
-						setTimeout(tryFocus, 20);
+						focusTimer = setTimeout(tryFocus, 20);
 					}
 				};
 				tryFocus();
 			}
 
 			function handleOpen() {
+				handleClose();
 				updatePosition();
 				focusFirstItemWhenVisible();
 				window.addEventListener('resize', updatePosition);
@@ -364,6 +395,7 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 			}
 
 			function handleClose() {
+				clearFocusTimer();
 				window.removeEventListener('resize', updatePosition);
 				document.removeEventListener('scroll', updatePosition, true);
 				disposeDocListeners?.();
@@ -452,17 +484,11 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 
 			return () => {
 				const open = context.value.open;
-				const userClass = attrs.class;
-				const userStyle = attrs.style;
-				const restAttrs = { ...attrs };
-				delete restAttrs.class;
-				delete restAttrs.style;
 
 				return h(Teleport, { to: portalContainer.value }, [
 					h(
 						'div',
-						{
-							...restAttrs,
+						mergeProps(attrs, {
 							ref: contentRef,
 							id: isSub ? undefined : context.value.contentId,
 							role: 'menu',
@@ -470,10 +496,10 @@ function createDropdownMenuContentBase({ isSub = false }: { isSub?: boolean } = 
 							'data-state': getDropdownMenuState(open),
 							'data-side': props.side,
 							'data-align': props.align,
-							class: [styles[isSub ? dropdownMenuStyleKeys.subContent : dropdownMenuStyleKeys.content], userClass],
-							style: position.value ? [userStyle, { top: `${position.value.top}px`, left: `${position.value.left}px` }] : userStyle,
+							class: styles[isSub ? dropdownMenuStyleKeys.subContent : dropdownMenuStyleKeys.content],
+							style: position.value ? { top: `${position.value.top}px`, left: `${position.value.left}px` } : undefined,
 							onKeydown: handleKeyDown,
-						},
+						}),
 						slots.default?.(),
 					),
 				]);
@@ -541,7 +567,7 @@ export const DropdownMenuItem = defineComponent({
 		});
 
 		function handleClick(event: MouseEvent) {
-			if (props.disabled) {
+			if (props.disabled || event.defaultPrevented) {
 				return;
 			}
 			emit('select', event);
@@ -551,17 +577,16 @@ export const DropdownMenuItem = defineComponent({
 		return () =>
 			h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: itemRef,
 					role: 'menuitem',
 					tabindex: -1,
 					'data-inset': props.inset,
 					'data-variant': props.variant,
 					'data-disabled': props.disabled,
-					class: [styles[dropdownMenuStyleKeys.item], attrs.class],
+					class: styles[dropdownMenuStyleKeys.item],
 					onClick: handleClick,
-				},
+				}),
 				slots.default?.(),
 			);
 	},

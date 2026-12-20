@@ -130,11 +130,12 @@ export interface ResizableHandleProps extends React.HTMLAttributes<HTMLDivElemen
 	withHandle?: boolean;
 }
 
-const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>(({ className = '', withHandle = false, ...props }, ref) => {
+const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>(({ className = '', withHandle = false, onPointerDown, onKeyDown, ...props }, ref) => {
 	const { direction, containerRef, registerHandle, resize } = useResizable();
 	const [index, setIndex] = useState(-1);
 	const [dragging, setDragging] = useState(false);
 	const registeredRef = useRef(false);
+	const cleanupDragRef = useRef<(() => void) | null>(null);
 
 	useEffect(() => {
 		if (registeredRef.current) {
@@ -144,8 +145,15 @@ const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>((
 		setIndex(registerHandle());
 	}, [registerHandle]);
 
+	useEffect(() => {
+		return () => {
+			cleanupDragRef.current?.();
+		};
+	}, []);
+
 	function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
-		if (index < 0) {
+		onPointerDown?.(event);
+		if (event.defaultPrevented || index < 0) {
 			return;
 		}
 		event.preventDefault();
@@ -153,12 +161,15 @@ const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>((
 		if (!container) {
 			return;
 		}
+		cleanupDragRef.current?.();
+
 		const rect = container.getBoundingClientRect();
 		const total = direction === 'horizontal' ? rect.width : rect.height;
 		const startCoord = direction === 'horizontal' ? event.clientX : event.clientY;
 		let lastDeltaPercent = 0;
 
 		setDragging(true);
+		const previousCursor = document.body.style.cursor;
 		document.body.style.cursor = getResizableDirectionCursor(direction);
 
 		function handlePointerMove(moveEvent: PointerEvent) {
@@ -169,27 +180,57 @@ const ResizableHandle = React.forwardRef<HTMLDivElement, ResizableHandleProps>((
 			lastDeltaPercent = deltaPercent;
 		}
 
-		function handlePointerUp() {
+		function cleanup() {
 			setDragging(false);
-			document.body.style.cursor = '';
+			document.body.style.cursor = previousCursor;
 			window.removeEventListener('pointermove', handlePointerMove);
-			window.removeEventListener('pointerup', handlePointerUp);
+			window.removeEventListener('pointerup', cleanup);
+			window.removeEventListener('pointercancel', cleanup);
+			cleanupDragRef.current = null;
 		}
 
+		cleanupDragRef.current = cleanup;
 		window.addEventListener('pointermove', handlePointerMove);
-		window.addEventListener('pointerup', handlePointerUp);
+		window.addEventListener('pointerup', cleanup);
+		window.addEventListener('pointercancel', cleanup);
+	}
+
+	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		onKeyDown?.(event);
+		if (event.defaultPrevented || index < 0) {
+			return;
+		}
+		const step = event.shiftKey ? 10 : 5;
+		const delta =
+			direction === 'horizontal'
+				? event.key === 'ArrowRight'
+					? step
+					: event.key === 'ArrowLeft'
+						? -step
+						: 0
+				: event.key === 'ArrowDown'
+					? step
+					: event.key === 'ArrowUp'
+						? -step
+						: 0;
+		if (delta !== 0) {
+			event.preventDefault();
+			resize(index, delta);
+		}
 	}
 
 	return (
 		<div
 			ref={ref}
 			role="separator"
+			tabIndex={0}
 			aria-orientation={direction === 'horizontal' ? 'vertical' : 'horizontal'}
 			data-slot="resizable-handle"
 			data-active={dragging}
-			onPointerDown={handlePointerDown}
 			className={`${styles[resizableStyleKeys.handle]} ${className}`}
-			{...props}>
+			{...props}
+			onPointerDown={handlePointerDown}
+			onKeyDown={handleKeyDown}>
 			{withHandle && (
 				<div className={styles[resizableStyleKeys.handleBar]}>
 					<svg

@@ -103,7 +103,7 @@ export const Calendar = defineComponent({
 			if (props.defaultMonth) {
 				return startOfMonth(props.defaultMonth);
 			}
-			const firstSelected = getCalendarFirstSelectedDate(props.defaultSelected);
+			const firstSelected = getCalendarFirstSelectedDate(props.selected ?? props.defaultSelected);
 			return firstSelected ? startOfMonth(firstSelected) : startOfMonth(new Date());
 		}
 

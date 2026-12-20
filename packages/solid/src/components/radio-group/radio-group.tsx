@@ -174,7 +174,7 @@ export interface RadioGroupItemProps extends Omit<JSX.InputHTMLAttributes<HTMLIn
 
 export function RadioGroupItem(props: RadioGroupItemProps) {
 	const context = useRadioGroup();
-	const [local, rest] = splitProps(props, ['value', 'disabled', 'id', 'class', 'children', 'onClick', 'onChange', 'onKeyDown']);
+	const [local, rest] = splitProps(props, ['value', 'disabled', 'id', 'class', 'children', 'ref', 'onClick', 'onChange', 'onKeyDown']);
 	const fallbackId = `tile-solid-radio-${createUniqueId()}`;
 	const inputId = () => local.id ?? fallbackId;
 	const checked = () => context.value() === local.value;
@@ -206,6 +206,7 @@ export function RadioGroupItem(props: RadioGroupItemProps) {
 					input = element;
 					context.bind(entry, element);
 					resetBinding.bind(input);
+					if (typeof local.ref === 'function') local.ref(element);
 				}}
 				id={inputId()}
 				type="radio"

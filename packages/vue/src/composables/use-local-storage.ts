@@ -1,30 +1,36 @@
 import { ref, watch, onMounted, type Ref } from 'vue';
 
-/**
- * 使用本地存储的 composable
- */
-export function useLocalStorage<T>(key: string, defaultValue: T): Ref<T> {
+function createStorageComposable<T>(kind: 'localStorage' | 'sessionStorage', key: string, defaultValue: T): Ref<T> {
 	const data = ref(defaultValue) as Ref<T>;
+	let syncingFromStorage = false;
 
 	function read() {
 		if (typeof window === 'undefined') return;
 		try {
-			const item = window.localStorage.getItem(key);
+			const item = window[kind].getItem(key);
 			if (item !== null) {
+				syncingFromStorage = true;
 				data.value = JSON.parse(item);
+				syncingFromStorage = false;
 			}
 		} catch (error) {
-			console.warn(`Error reading localStorage key "${key}":`, error);
+			syncingFromStorage = false;
+			console.warn(`Error reading ${kind} key "${key}":`, error);
 		}
 	}
 
 	function write(value: T) {
 		try {
 			if (typeof window !== 'undefined') {
-				window.localStorage.setItem(key, JSON.stringify(value));
+				const serialized = JSON.stringify(value);
+				if (serialized === undefined) {
+					window[kind].removeItem(key);
+				} else {
+					window[kind].setItem(key, serialized);
+				}
 			}
 		} catch (error) {
-			console.warn(`Error setting localStorage key "${key}":`, error);
+			console.warn(`Error setting ${kind} key "${key}":`, error);
 		}
 	}
 
@@ -35,6 +41,7 @@ export function useLocalStorage<T>(key: string, defaultValue: T): Ref<T> {
 	watch(
 		data,
 		(newValue: T) => {
+			if (syncingFromStorage) return;
 			write(newValue);
 		},
 		{ deep: true },
@@ -44,44 +51,15 @@ export function useLocalStorage<T>(key: string, defaultValue: T): Ref<T> {
 }
 
 /**
+ * 使用本地存储的 composable
+ */
+export function useLocalStorage<T>(key: string, defaultValue: T): Ref<T> {
+	return createStorageComposable('localStorage', key, defaultValue);
+}
+
+/**
  * 使用会话存储的 composable
  */
 export function useSessionStorage<T>(key: string, defaultValue: T): Ref<T> {
-	const data = ref(defaultValue) as Ref<T>;
-
-	function read() {
-		if (typeof window === 'undefined') return;
-		try {
-			const item = window.sessionStorage.getItem(key);
-			if (item !== null) {
-				data.value = JSON.parse(item);
-			}
-		} catch (error) {
-			console.warn(`Error reading sessionStorage key "${key}":`, error);
-		}
-	}
-
-	function write(value: T) {
-		try {
-			if (typeof window !== 'undefined') {
-				window.sessionStorage.setItem(key, JSON.stringify(value));
-			}
-		} catch (error) {
-			console.warn(`Error setting sessionStorage key "${key}":`, error);
-		}
-	}
-
-	onMounted(() => {
-		read();
-	});
-
-	watch(
-		data,
-		(newValue: T) => {
-			write(newValue);
-		},
-		{ deep: true },
-	);
-
-	return data;
+	return createStorageComposable('sessionStorage', key, defaultValue);
 }

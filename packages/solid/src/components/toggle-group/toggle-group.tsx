@@ -153,7 +153,7 @@ export interface ToggleGroupItemProps extends Omit<JSX.ButtonHTMLAttributes<HTML
 
 export function ToggleGroupItem(props: ToggleGroupItemProps) {
 	const context = useToggleGroup();
-	const [local, rest] = splitProps(props, ['value', 'variant', 'size', 'disabled', 'class', 'children', 'onClick', 'onKeyDown', 'type']);
+	const [local, rest] = splitProps(props, ['value', 'variant', 'size', 'disabled', 'class', 'children', 'ref', 'onClick', 'onKeyDown', 'type']);
 	const selected = () => (context.type() === 'single' ? context.value() === local.value : Array.isArray(context.value()) && context.value().includes(local.value));
 	const disabled = () => context.disabled() || (local.disabled ?? false);
 	const styleKeys = () => getToggleStyleKeys(local.variant, local.size);
@@ -168,6 +168,7 @@ export function ToggleGroupItem(props: ToggleGroupItemProps) {
 			{...rest}
 			ref={(node) => {
 				context.bind(entry, node);
+				if (typeof local.ref === 'function') local.ref(node);
 			}}
 			type={local.type ?? 'button'}
 			value={local.value}

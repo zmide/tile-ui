@@ -312,10 +312,11 @@ export const SelectContent = defineComponent({
 		}
 
 		function highlightSelected() {
-			const items = itemsRef.value;
-			items.forEach((item) => item.removeAttribute('data-highlighted'));
-			const selected = items.find((item) => item.getAttribute('aria-selected') === 'true');
-			const target = selected ?? items[0];
+			const allItems = itemsRef.value;
+			allItems.forEach((item) => item.removeAttribute('data-highlighted'));
+			const enabledItems = allItems.filter((item) => item.getAttribute('data-disabled') !== 'true');
+			const selected = enabledItems.find((item) => item.getAttribute('aria-selected') === 'true');
+			const target = selected ?? enabledItems[0];
 			if (target) {
 				target.setAttribute('data-highlighted', 'true');
 				target.focus();
@@ -323,6 +324,7 @@ export const SelectContent = defineComponent({
 		}
 
 		function handleOpen() {
+			handleClose();
 			nextTick(() => {
 				updatePosition();
 				highlightSelected();

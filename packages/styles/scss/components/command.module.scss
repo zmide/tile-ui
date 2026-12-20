@@ -152,7 +152,7 @@
 	z-index: $z-modal;
 	top: 50%;
 	left: 50%;
-	width: 100%;
+	width: calc(100% - 2rem);
 	max-width: 32rem;
 	transform: translate(-50%, -50%);
 	overflow: hidden;
@@ -210,6 +210,13 @@
 
 	&:hover {
 		opacity: 1;
+	}
+
+	&:focus-visible {
+		opacity: 1;
+		box-shadow:
+			0 0 0 2px $background,
+			0 0 0 4px $ring;
 	}
 
 	& > svg {

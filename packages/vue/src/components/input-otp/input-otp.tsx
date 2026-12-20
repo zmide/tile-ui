@@ -5,10 +5,10 @@ import styles from '@tile-ui/styles/scss/components/input-otp.module.scss';
 
 interface InputOtpContext {
 	value: ComputedRef<string>;
-	maxLength: number;
+	maxLength: ComputedRef<number>;
 	activeIndex: Ref<number>;
-	mode: InputOtpMode;
-	disabled: boolean;
+	mode: ComputedRef<InputOtpMode>;
+	disabled: ComputedRef<boolean>;
 	registerSlot: (index: number, element: HTMLInputElement | null) => void;
 	setActiveIndex: (index: number) => void;
 	focusSlot: (index: number) => void;
@@ -145,10 +145,10 @@ export const InputOTP = defineComponent({
 
 		provide(InputOtpContextKey, {
 			value: currentValue,
-			maxLength: props.maxLength,
+			maxLength: computed(() => props.maxLength),
 			activeIndex,
-			mode: props.mode,
-			disabled: props.disabled,
+			mode: computed(() => props.mode),
+			disabled: computed(() => props.disabled),
 			registerSlot,
 			setActiveIndex,
 			focusSlot,
@@ -196,15 +196,22 @@ export const InputOTPSlot = defineComponent({
 					h('input', {
 						ref: (el: unknown) => context.registerSlot(props.index, el as HTMLInputElement | null),
 						value: char,
-						disabled: context.disabled,
-						inputmode: context.mode === 'numeric' ? 'numeric' : 'text',
+						disabled: context.disabled.value,
+						inputmode: context.mode.value === 'numeric' ? 'numeric' : 'text',
 						autocomplete: 'one-time-code',
 						'aria-label': `Character ${props.index + 1}`,
 						onFocus: (event: FocusEvent) => {
 							context.setActiveIndex(props.index);
 							(event.target as HTMLInputElement).select();
 						},
-						onInput: (event: Event) => context.handleInputChange(props.index, (event.target as HTMLInputElement).value),
+						onInput: (event: Event) => {
+							const input = event.target as HTMLInputElement;
+							context.handleInputChange(props.index, input.value);
+							const expected = context.value.value[props.index] ?? '';
+							if (input.value !== expected) {
+								input.value = expected;
+							}
+						},
 						onKeydown: (event: KeyboardEvent) => context.handleSlotKeyDown(props.index, event),
 						onPaste: (event: ClipboardEvent) => context.handlePaste(event),
 					}),

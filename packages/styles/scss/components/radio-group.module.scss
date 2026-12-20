@@ -14,6 +14,8 @@
 	position: relative;
 	display: inline-flex;
 	flex-shrink: 0;
+	align-items: center;
+	gap: $spacing-2;
 	cursor: pointer;
 }
 
@@ -86,4 +88,18 @@
 	height: 0.5rem;
 	border-radius: $radius-full;
 	background-color: currentColor;
+	transition:
+		opacity $transition-fast,
+		transform $transition-fast;
+
+	.item[data-state='unchecked'] & {
+		opacity: 0;
+		transform: scale(0);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dot {
+		transition: none;
+	}
 }

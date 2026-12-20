@@ -17,6 +17,21 @@ type SliderContext = ComputedRef<SliderContextValue>;
 
 const SliderContextKey: InjectionKey<SliderContext> = Symbol('tile-slider');
 
+function getStepPrecision(value: number): number {
+	const exponent = value.toString().match(/e-(\d+)$/)?.[1];
+	if (exponent) return Number(exponent);
+	return value.toString().split('.')[1]?.length ?? 0;
+}
+
+function snapSliderValue(value: number, min: number, max: number, step: number): number {
+	const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
+	const clamped = clampSliderValue(value, min, max);
+	if (clamped === min || clamped === max) return clamped;
+	const precision = Math.max(getStepPrecision(min), getStepPrecision(max), getStepPrecision(safeStep));
+	const snapped = min + Math.round((clamped - min) / safeStep) * safeStep;
+	return clampSliderValue(Number(snapped.toFixed(precision)), min, max);
+}
+
 export const Slider = defineComponent({
 	name: 'Slider',
 	props: {
@@ -41,8 +56,7 @@ export const Slider = defineComponent({
 			if (props.disabled) {
 				return;
 			}
-			const clamped = clampSliderValue(next, props.min, props.max);
-			const stepped = clampSliderValue(props.min + Math.round((clamped - props.min) / props.step) * props.step, props.min, props.max);
+			const stepped = snapSliderValue(next, props.min, props.max, props.step);
 			if (props.modelValue === undefined) {
 				internalValue.value = stepped;
 			}
@@ -52,13 +66,12 @@ export const Slider = defineComponent({
 
 		function updateFromEvent(event: PointerEvent, element: HTMLElement) {
 			const rect = element.getBoundingClientRect();
-			let next: number;
-			if (props.orientation === 'vertical') {
-				next = props.min + ((event.clientY - rect.top) / rect.height) * (props.max - props.min);
-			} else {
-				next = props.min + ((event.clientX - rect.left) / rect.width) * (props.max - props.min);
+			const size = props.orientation === 'vertical' ? rect.height : rect.width;
+			if (size <= 0) {
+				return;
 			}
-			setValue(next);
+			const ratio = props.orientation === 'vertical' ? (event.clientY - rect.top) / size : (event.clientX - rect.left) / size;
+			setValue(props.min + ratio * (props.max - props.min));
 		}
 
 		function handlePointerdown(event: PointerEvent) {

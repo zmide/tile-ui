@@ -4,6 +4,7 @@ import styles from '@tile-ui/styles/scss/components/textarea.module.scss';
 
 export const Textarea = defineComponent({
 	name: 'Textarea',
+	inheritAttrs: false,
 	props: {
 		label: String,
 		error: String,
@@ -17,7 +18,7 @@ export const Textarea = defineComponent({
 		disabled: { type: Boolean, default: false },
 	},
 	emits: ['update:modelValue'],
-	setup(props, { emit }) {
+	setup(props, { emit, attrs }) {
 		const fallbackId = useId();
 		const textareaId = computed(() => props.id || fallbackId);
 		const ids = computed(() => getTextareaIds(textareaId.value));
@@ -51,18 +52,27 @@ export const Textarea = defineComponent({
 				);
 			}
 
+			const describedBy =
+				[attrs['aria-describedby'], ariaProps.value['aria-describedby']]
+					.filter((value): value is string => typeof value === 'string' && value.length > 0)
+					.filter((value, index, list) => list.indexOf(value) === index)
+					.join(' ') || undefined;
+			const ariaInvalid = ariaProps.value['aria-invalid'] ?? attrs['aria-invalid'];
+
 			children.push(
 				h('textarea', {
+					...attrs,
 					ref: textareaEl,
 					id: textareaId.value,
-					class: [styles.textarea, props.error ? styles.error : ''],
+					class: [styles.textarea, props.error ? styles.error : '', attrs.class],
 					value: props.modelValue,
 					placeholder: props.placeholder,
 					readonly: props.readOnly,
 					disabled: props.disabled,
-					'aria-invalid': ariaProps.value['aria-invalid'],
-					'aria-describedby': ariaProps.value['aria-describedby'],
-					onInput,
+					required: props.required,
+					'aria-invalid': ariaInvalid,
+					'aria-describedby': describedBy,
+					onInput: [attrs.onInput, onInput].filter(Boolean),
 				}),
 			);
 

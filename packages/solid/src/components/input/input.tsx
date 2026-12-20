@@ -31,12 +31,16 @@ export function Input(props: InputProps) {
 		'onChangeValue',
 		'onInput',
 		'class',
+		'aria-invalid',
+		'aria-describedby',
 	]);
 
 	const fallbackId = `tile-solid-input-${createUniqueId()}`;
 	const inputId = () => local.id ?? fallbackId;
 	const ids = () => getInputIds(inputId());
 	const aria = () => getInputAriaProps(ids(), local.error, local.helperText);
+	const describedBy = () => [...new Set([local['aria-describedby'], aria()['aria-describedby']].filter((value): value is string => Boolean(value)))].join(' ') || undefined;
+	const invalid = () => (local.error ? true : local['aria-invalid']);
 	const initialDefaultValue = local.defaultValue;
 	const valueProps =
 		local.value === undefined
@@ -65,8 +69,8 @@ export function Input(props: InputProps) {
 				readonly={local.readOnly}
 				disabled={local.disabled}
 				required={local.required}
-				aria-invalid={aria()['aria-invalid']}
-				aria-describedby={aria()['aria-describedby']}
+				aria-invalid={invalid()}
+				aria-describedby={describedBy()}
 				onInput={(event) => {
 					const next = event.currentTarget.value;
 					invokeEventHandler(local.onInput as Parameters<typeof invokeEventHandler<InputEvent>>[0], event);

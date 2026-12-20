@@ -34,6 +34,46 @@ type AlertDialogContext = ComputedRef<AlertDialogContextValue>;
 
 const AlertDialogContextKey: InjectionKey<AlertDialogContext> = Symbol('tile-alert-dialog');
 
+const BODY_SCROLL_LOCK_KEY = Symbol.for('tile-ui:body-scroll-lock');
+
+interface BodyScrollLockState {
+	count: number;
+	previousOverflow: string;
+}
+
+function getBodyScrollLockState(): BodyScrollLockState {
+	const globalRecord = globalThis as Record<symbol, BodyScrollLockState | undefined>;
+	let state = globalRecord[BODY_SCROLL_LOCK_KEY];
+	if (!state) {
+		state = { count: 0, previousOverflow: '' };
+		globalRecord[BODY_SCROLL_LOCK_KEY] = state;
+	}
+	return state;
+}
+
+function acquireBodyScrollLock(): () => void {
+	if (typeof document === 'undefined') {
+		return () => {};
+	}
+	const state = getBodyScrollLockState();
+	if (state.count === 0) {
+		state.previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+	}
+	state.count += 1;
+	let released = false;
+	return () => {
+		if (released) {
+			return;
+		}
+		released = true;
+		state.count = Math.max(0, state.count - 1);
+		if (state.count === 0) {
+			document.body.style.overflow = state.previousOverflow;
+		}
+	};
+}
+
 function composeEventHandlers(...handlers: Array<unknown>): (event: Event) => void {
 	return (event: Event) => {
 		for (const handler of handlers) {
@@ -94,6 +134,7 @@ export const AlertDialog = defineComponent({
 
 export const AlertDialogTrigger = defineComponent({
 	name: 'AlertDialogTrigger',
+	inheritAttrs: false,
 	props: {
 		asChild: { type: Boolean, default: false },
 	},
@@ -116,10 +157,9 @@ export const AlertDialogTrigger = defineComponent({
 				const firstChild = Array.isArray(children) ? children[0] : children;
 
 				if (firstChild) {
-					const childProps = (firstChild.props ?? {}) as Record<string, unknown>;
 					return cloneVNode(firstChild, {
 						...attrs,
-						onClick: composeEventHandlers(attrOnClick, childProps.onClick, handleOpen),
+						onClick: composeEventHandlers(attrOnClick, handleOpen),
 					});
 				}
 			}
@@ -131,6 +171,7 @@ export const AlertDialogTrigger = defineComponent({
 
 export const AlertDialogOverlay = defineComponent({
 	name: 'AlertDialogOverlay',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const contextValue = inject(AlertDialogContextKey);
 		if (!contextValue) {
@@ -159,6 +200,7 @@ export const AlertDialogOverlay = defineComponent({
 
 export const AlertDialogContent = defineComponent({
 	name: 'AlertDialogContent',
+	inheritAttrs: false,
 	props: {
 		size: {
 			type: String as PropType<AlertDialogSize>,
@@ -174,8 +216,21 @@ export const AlertDialogContent = defineComponent({
 		}
 		const context: AlertDialogContext = contextValue;
 		const contentRef = ref<HTMLElement | null>(null);
-		const previousOverflow = ref('');
+		let isActive = false;
+		let releaseScrollLock: (() => void) | null = null;
 		let previouslyFocused: HTMLElement | null = null;
+
+		function cleanupOpenState() {
+			if (!isActive) {
+				return;
+			}
+			isActive = false;
+			document.removeEventListener('keydown', handleKeyDown);
+			releaseScrollLock?.();
+			releaseScrollLock = null;
+			previouslyFocused?.focus();
+			previouslyFocused = null;
+		}
 
 		function handleKeyDown(event: KeyboardEvent) {
 			if (event.key === 'Escape') {
@@ -221,26 +276,28 @@ export const AlertDialogContent = defineComponent({
 				}
 
 				if (open) {
+					if (isActive) {
+						return;
+					}
+					isActive = true;
 					previouslyFocused = document.activeElement as HTMLElement | null;
-					previousOverflow.value = document.body.style.overflow;
-					document.body.style.overflow = 'hidden';
+					releaseScrollLock = acquireBodyScrollLock();
 					document.addEventListener('keydown', handleKeyDown);
 					nextTick(() => {
 						contentRef.value?.focus();
 					});
 				} else {
-					document.removeEventListener('keydown', handleKeyDown);
-					document.body.style.overflow = previousOverflow.value;
-					previouslyFocused?.focus();
+					cleanupOpenState();
 				}
 			},
 			{ immediate: true },
 		);
 
 		onBeforeUnmount(() => {
-			document.removeEventListener('keydown', handleKeyDown);
-			document.body.style.overflow = previousOverflow.value;
-			previouslyFocused?.focus();
+			if (typeof document === 'undefined') {
+				return;
+			}
+			cleanupOpenState();
 		});
 
 		return () => {
@@ -321,6 +378,7 @@ export const AlertDialogDescription = defineComponent({
 
 export const AlertDialogAction = defineComponent({
 	name: 'AlertDialogAction',
+	inheritAttrs: false,
 	props: {
 		variant: {
 			type: String as PropType<ButtonVariant>,
@@ -359,6 +417,7 @@ export const AlertDialogAction = defineComponent({
 
 export const AlertDialogCancel = defineComponent({
 	name: 'AlertDialogCancel',
+	inheritAttrs: false,
 	props: {
 		variant: {
 			type: String as PropType<ButtonVariant>,

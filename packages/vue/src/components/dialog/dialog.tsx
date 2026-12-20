@@ -32,6 +32,46 @@ type DialogContext = ComputedRef<DialogContextValue>;
 
 const DialogContextKey: InjectionKey<DialogContext> = Symbol('tile-dialog');
 
+const BODY_SCROLL_LOCK_KEY = Symbol.for('tile-ui:body-scroll-lock');
+
+interface BodyScrollLockState {
+	count: number;
+	previousOverflow: string;
+}
+
+function getBodyScrollLockState(): BodyScrollLockState {
+	const globalRecord = globalThis as Record<symbol, BodyScrollLockState | undefined>;
+	let state = globalRecord[BODY_SCROLL_LOCK_KEY];
+	if (!state) {
+		state = { count: 0, previousOverflow: '' };
+		globalRecord[BODY_SCROLL_LOCK_KEY] = state;
+	}
+	return state;
+}
+
+function acquireBodyScrollLock(): () => void {
+	if (typeof document === 'undefined') {
+		return () => {};
+	}
+	const state = getBodyScrollLockState();
+	if (state.count === 0) {
+		state.previousOverflow = document.body.style.overflow;
+		document.body.style.overflow = 'hidden';
+	}
+	state.count += 1;
+	let released = false;
+	return () => {
+		if (released) {
+			return;
+		}
+		released = true;
+		state.count = Math.max(0, state.count - 1);
+		if (state.count === 0) {
+			document.body.style.overflow = state.previousOverflow;
+		}
+	};
+}
+
 function composeEventHandlers(...handlers: Array<unknown>): (event: Event) => void {
 	return (event: Event) => {
 		for (const handler of handlers) {
@@ -92,6 +132,7 @@ export const Dialog = defineComponent({
 
 export const DialogTrigger = defineComponent({
 	name: 'DialogTrigger',
+	inheritAttrs: false,
 	props: {
 		asChild: { type: Boolean, default: false },
 	},
@@ -114,10 +155,9 @@ export const DialogTrigger = defineComponent({
 				const firstChild = Array.isArray(children) ? children[0] : children;
 
 				if (firstChild) {
-					const childProps = (firstChild.props ?? {}) as Record<string, unknown>;
 					return cloneVNode(firstChild, {
 						...attrs,
-						onClick: composeEventHandlers(attrOnClick, childProps.onClick, handleOpen),
+						onClick: composeEventHandlers(attrOnClick, handleOpen),
 					});
 				}
 			}
@@ -129,6 +169,7 @@ export const DialogTrigger = defineComponent({
 
 export const DialogClose = defineComponent({
 	name: 'DialogClose',
+	inheritAttrs: false,
 	props: {
 		asChild: { type: Boolean, default: false },
 	},
@@ -151,10 +192,9 @@ export const DialogClose = defineComponent({
 				const firstChild = Array.isArray(children) ? children[0] : children;
 
 				if (firstChild) {
-					const childProps = (firstChild.props ?? {}) as Record<string, unknown>;
 					return cloneVNode(firstChild, {
 						...attrs,
-						onClick: composeEventHandlers(attrOnClick, childProps.onClick, handleClose),
+						onClick: composeEventHandlers(attrOnClick, handleClose),
 					});
 				}
 			}
@@ -166,6 +206,7 @@ export const DialogClose = defineComponent({
 
 export const DialogOverlay = defineComponent({
 	name: 'DialogOverlay',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const contextValue = inject(DialogContextKey);
 		if (!contextValue) {
@@ -194,6 +235,7 @@ export const DialogOverlay = defineComponent({
 
 export const DialogContent = defineComponent({
 	name: 'DialogContent',
+	inheritAttrs: false,
 	props: {
 		showCloseButton: { type: Boolean, default: true },
 		container: { type: Object as PropType<PortalContainer>, default: null },
@@ -206,8 +248,21 @@ export const DialogContent = defineComponent({
 		}
 		const context: DialogContext = contextValue;
 		const contentRef = ref<HTMLElement | null>(null);
-		const previousOverflow = ref('');
+		let isActive = false;
+		let releaseScrollLock: (() => void) | null = null;
 		let previouslyFocused: HTMLElement | null = null;
+
+		function cleanupOpenState() {
+			if (!isActive) {
+				return;
+			}
+			isActive = false;
+			document.removeEventListener('keydown', handleKeyDown);
+			releaseScrollLock?.();
+			releaseScrollLock = null;
+			previouslyFocused?.focus();
+			previouslyFocused = null;
+		}
 
 		function handleKeyDown(event: KeyboardEvent) {
 			if (event.key === 'Escape') {
@@ -253,26 +308,28 @@ export const DialogContent = defineComponent({
 				}
 
 				if (open) {
+					if (isActive) {
+						return;
+					}
+					isActive = true;
 					previouslyFocused = document.activeElement as HTMLElement | null;
-					previousOverflow.value = document.body.style.overflow;
-					document.body.style.overflow = 'hidden';
+					releaseScrollLock = acquireBodyScrollLock();
 					document.addEventListener('keydown', handleKeyDown);
 					nextTick(() => {
 						contentRef.value?.focus();
 					});
 				} else {
-					document.removeEventListener('keydown', handleKeyDown);
-					document.body.style.overflow = previousOverflow.value;
-					previouslyFocused?.focus();
+					cleanupOpenState();
 				}
 			},
 			{ immediate: true },
 		);
 
 		onBeforeUnmount(() => {
-			document.removeEventListener('keydown', handleKeyDown);
-			document.body.style.overflow = previousOverflow.value;
-			previouslyFocused?.focus();
+			if (typeof document === 'undefined') {
+				return;
+			}
+			cleanupOpenState();
 		});
 
 		return () => {

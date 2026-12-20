@@ -102,20 +102,24 @@ AccordionItem.displayName = 'AccordionItem';
 
 export interface AccordionTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
-const AccordionTrigger = React.forwardRef<HTMLButtonElement, AccordionTriggerProps>(({ className = '', children, onClick, ...props }, ref) => {
+const AccordionTrigger = React.forwardRef<HTMLButtonElement, AccordionTriggerProps>(({ className = '', children, onClick, onKeyDown, ...props }, ref) => {
 	const accordion = useAccordionContext();
 	const item = useAccordionItemContext();
 	const state = getAccordionState(item.open);
 
 	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-		if (item.disabled) {
+		onClick?.(event);
+		if (event.defaultPrevented || item.disabled) {
 			return;
 		}
 		accordion.toggleItem(item.value);
-		onClick?.(event);
 	}
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+		onKeyDown?.(event);
+		if (event.defaultPrevented) {
+			return;
+		}
 		const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
 		if (!keys.includes(event.key)) {
 			return;
@@ -156,9 +160,9 @@ const AccordionTrigger = React.forwardRef<HTMLButtonElement, AccordionTriggerPro
 				data-state={state}
 				disabled={item.disabled}
 				className={`${styles[accordionStyleKeys.trigger]} ${className}`}
+				{...props}
 				onClick={handleClick}
-				onKeyDown={handleKeyDown}
-				{...props}>
+				onKeyDown={handleKeyDown}>
 				{children}
 				<svg
 					className={styles[accordionStyleKeys.chevron]}
@@ -170,7 +174,8 @@ const AccordionTrigger = React.forwardRef<HTMLButtonElement, AccordionTriggerPro
 					stroke="currentColor"
 					strokeWidth="2"
 					strokeLinecap="round"
-					strokeLinejoin="round">
+					strokeLinejoin="round"
+					aria-hidden="true">
 					<path d="m6 9 6 6 6-6" />
 				</svg>
 			</button>

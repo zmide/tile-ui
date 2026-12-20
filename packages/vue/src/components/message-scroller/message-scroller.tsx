@@ -1,4 +1,4 @@
-import { defineComponent, h, inject, onBeforeUnmount, provide, ref, type InjectionKey, type PropType, type Ref } from 'vue';
+import { defineComponent, h, inject, mergeProps, onBeforeUnmount, provide, ref, type InjectionKey, type PropType, type Ref } from 'vue';
 import { getMessageScrollerButtonStyleKeys, isScrollerNearBottom, messageScrollerStyleKeys, scrollScrollerToEnd, scrollScrollerToStart } from '@tile-ui/core';
 import type { MessageScrollerDirection } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/message-scroller.module.scss';
@@ -54,16 +54,16 @@ export const MessageScrollerProvider = defineComponent({
 			contentRef.value = element;
 			observer?.disconnect();
 			observer = null;
-			if (element) {
+			if (element && typeof ResizeObserver !== 'undefined') {
 				observer = new ResizeObserver(() => {
 					const viewport = viewportRef.value;
 					if (!viewport) {
 						return;
 					}
-					updateScrollState(viewport);
 					if (stickToBottom.value) {
 						scrollScrollerToEnd(viewport, 'auto');
 					}
+					updateScrollState(viewport);
 				});
 				observer.observe(element);
 			}
@@ -125,28 +125,21 @@ export const MessageScroller = defineComponent({
 
 export const MessageScrollerViewport = defineComponent({
 	name: 'MessageScrollerViewport',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const context = useMessageScrollerContext();
 
-		return () => {
-			const userClass = attrs.class;
-			const restAttrs = { ...attrs };
-			delete restAttrs.class;
-			delete restAttrs.onScroll;
-
-			return h(
+		return () =>
+			h(
 				'div',
-				{
-					tabindex: '0',
-					...restAttrs,
+				mergeProps({ tabindex: '0' }, attrs, {
 					ref: (el: unknown) => context.registerViewport(el as HTMLElement | null),
 					'data-slot': 'message-scroller-viewport',
-					class: [styles[messageScrollerStyleKeys.viewport], userClass],
+					class: styles[messageScrollerStyleKeys.viewport],
 					onScroll: () => context.handleViewportScroll(),
-				},
+				}),
 				slots.default?.(),
 			);
-		};
 	},
 });
 
@@ -235,22 +228,18 @@ export const MessageScrollerButton = defineComponent({
 
 		return () => {
 			const styleKeys = getMessageScrollerButtonStyleKeys(props.direction);
-			const userClass = attrs.class;
-			const restAttrs = { ...attrs };
-			delete restAttrs.class;
 
 			return h(
 				'button',
-				{
-					...restAttrs,
+				mergeProps(attrs, {
 					type: 'button',
 					'data-slot': 'message-scroller-button',
 					'data-direction': props.direction,
 					'data-active': context.buttonActive.value ? 'true' : 'false',
 					'aria-label': props.direction === 'end' ? 'Scroll to end' : 'Scroll to start',
-					class: [styles[styleKeys.base], styles[styleKeys.direction], userClass],
+					class: [styles[styleKeys.base], styles[styleKeys.direction]],
 					onClick: handleClick,
-				},
+				}),
 				slots.default?.() ?? [arrowDownSvg],
 			);
 		};

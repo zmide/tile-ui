@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useState } from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import {
 	createMediaQueryWatcher,
@@ -187,19 +187,25 @@ SidebarTrigger.displayName = 'SidebarTrigger';
 
 export interface SidebarRailProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
-const SidebarRail = React.forwardRef<HTMLButtonElement, SidebarRailProps>(({ className = '', ...props }, ref) => {
+const SidebarRail = React.forwardRef<HTMLButtonElement, SidebarRailProps>(({ className = '', type = 'button', onClick, ...props }, ref) => {
 	const { toggleSidebar } = useSidebar();
 
 	return (
 		<button
 			ref={ref}
+			type={type}
 			data-slot="sidebar-rail"
 			aria-label="Toggle Sidebar"
 			tabIndex={-1}
-			onClick={toggleSidebar}
 			title="Toggle Sidebar"
 			className={`${styles[sidebarStyleKeys.rail] ?? ''} ${className}`}
 			{...props}
+			onClick={(event) => {
+				onClick?.(event);
+				if (!event.defaultPrevented) {
+					toggleSidebar();
+				}
+			}}
 		/>
 	);
 });
@@ -269,10 +275,12 @@ export interface SidebarGroupActionProps extends React.ButtonHTMLAttributes<HTML
 	asChild?: boolean;
 }
 
-const SidebarGroupAction = React.forwardRef<HTMLButtonElement, SidebarGroupActionProps>(({ className = '', asChild = false, ...props }, ref) => {
+const SidebarGroupAction = React.forwardRef<HTMLButtonElement, SidebarGroupActionProps>(({ className = '', asChild = false, type, ...props }, ref) => {
 	const Comp = asChild ? Slot : 'button';
 
-	return <Comp ref={ref} data-slot="sidebar-group-action" className={`${styles[sidebarStyleKeys.groupAction]} ${className}`} {...props} />;
+	return (
+		<Comp ref={ref} type={asChild ? type : (type ?? 'button')} data-slot="sidebar-group-action" className={`${styles[sidebarStyleKeys.groupAction]} ${className}`} {...props} />
+	);
 });
 SidebarGroupAction.displayName = 'SidebarGroupAction';
 
@@ -306,13 +314,14 @@ export interface SidebarMenuButtonProps extends React.ButtonHTMLAttributes<HTMLB
 }
 
 const SidebarMenuButton = React.forwardRef<HTMLButtonElement, SidebarMenuButtonProps>(
-	({ asChild = false, isActive = false, variant = 'default', size = 'default', tooltip, className = '', ...props }, ref) => {
+	({ asChild = false, isActive = false, variant = 'default', size = 'default', tooltip, type, className = '', ...props }, ref) => {
 		const Comp = asChild ? Slot : 'button';
 		const styleKeys = getSidebarMenuButtonStyleKeys(variant, size);
 
 		const button = (
 			<Comp
 				ref={ref}
+				type={asChild ? type : (type ?? 'button')}
 				data-slot="sidebar-menu-button"
 				data-size={size}
 				data-active={isActive}
@@ -342,10 +351,19 @@ export interface SidebarMenuActionProps extends React.ButtonHTMLAttributes<HTMLB
 	showOnHover?: boolean;
 }
 
-const SidebarMenuAction = React.forwardRef<HTMLButtonElement, SidebarMenuActionProps>(({ className = '', asChild = false, showOnHover = false, ...props }, ref) => {
+const SidebarMenuAction = React.forwardRef<HTMLButtonElement, SidebarMenuActionProps>(({ className = '', asChild = false, showOnHover = false, type, ...props }, ref) => {
 	const Comp = asChild ? Slot : 'button';
 
-	return <Comp ref={ref} data-slot="sidebar-menu-action" data-show-on-hover={showOnHover} className={`${styles[sidebarStyleKeys.menuAction]} ${className}`} {...props} />;
+	return (
+		<Comp
+			ref={ref}
+			type={asChild ? type : (type ?? 'button')}
+			data-slot="sidebar-menu-action"
+			data-show-on-hover={showOnHover}
+			className={`${styles[sidebarStyleKeys.menuAction]} ${className}`}
+			{...props}
+		/>
+	);
 });
 SidebarMenuAction.displayName = 'SidebarMenuAction';
 
@@ -361,7 +379,14 @@ export interface SidebarMenuSkeletonProps extends React.HTMLAttributes<HTMLDivEl
 }
 
 const SidebarMenuSkeleton = React.forwardRef<HTMLDivElement, SidebarMenuSkeletonProps>(({ className = '', showIcon = false, ...props }, ref) => {
-	const width = useMemo(() => `${Math.floor(Math.random() * 40) + 50}%`, []);
+	const skeletonId = useId();
+	const width = useMemo(() => {
+		let hash = 0;
+		for (let i = 0; i < skeletonId.length; i++) {
+			hash = (hash * 31 + skeletonId.charCodeAt(i)) >>> 0;
+		}
+		return `${(hash % 40) + 50}%`;
+	}, [skeletonId]);
 
 	return (
 		<div ref={ref} data-slot="sidebar-menu-skeleton" className={`${styles[sidebarStyleKeys.skeleton]} ${className}`} {...props}>

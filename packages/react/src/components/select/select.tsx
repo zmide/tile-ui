@@ -209,7 +209,7 @@ export interface SelectContentProps extends React.HTMLAttributes<HTMLDivElement>
 }
 
 const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
-	({ className = '', position = 'item-aligned', align = 'center', sideOffset = 4, container, children, onKeyDown, ...props }, ref) => {
+	({ className = '', position = 'item-aligned', align = 'center', sideOffset = 4, container, style, children, onKeyDown, ...props }, ref) => {
 		const { open, setOpen, triggerRef, contentId } = useSelectContext();
 		const portalContainer = usePortalContainer(container);
 		const [coords, setCoords] = useState<SelectPositionResult | null>(null);
@@ -244,8 +244,8 @@ const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
 			}
 
 			function highlightSelected() {
-				const items = itemsRef.current;
-				items.forEach((item) => item.removeAttribute('data-highlighted'));
+				const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
+				itemsRef.current.forEach((item) => item.removeAttribute('data-highlighted'));
 				const selected = items.find((item) => item.getAttribute('aria-selected') === 'true');
 				const target = selected ?? items[0];
 				if (target) {
@@ -357,9 +357,9 @@ const SelectContent = React.forwardRef<HTMLDivElement, SelectContentProps>(
 					data-state={state}
 					data-position={position}
 					className={classes}
-					style={coords ? { top: `${coords.top}px`, left: `${coords.left}px` } : undefined}
-					onKeyDown={handleKeyDown}
-					{...props}>
+					{...props}
+					style={{ ...style, ...(coords ? { top: `${coords.top}px`, left: `${coords.left}px` } : undefined) }}
+					onKeyDown={handleKeyDown}>
 					{children}
 				</div>
 			</SelectContentContext.Provider>

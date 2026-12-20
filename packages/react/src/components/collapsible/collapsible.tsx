@@ -55,9 +55,16 @@ Collapsible.displayName = 'Collapsible';
 
 export interface CollapsibleTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
-const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, CollapsibleTriggerProps>(({ className = '', children, ...props }, ref) => {
+const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, CollapsibleTriggerProps>(({ className = '', onClick, children, ...props }, ref) => {
 	const context = useCollapsibleContext();
 	const state = getCollapsibleState(context.open);
+
+	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
+		onClick?.(event);
+		if (!event.defaultPrevented) {
+			context.toggle();
+		}
+	}
 
 	return (
 		<button
@@ -68,8 +75,8 @@ const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, CollapsibleTrigge
 			data-state={state}
 			disabled={context.disabled}
 			className={`${styles[collapsibleStyleKeys.trigger]} ${className}`}
-			onClick={context.toggle}
-			{...props}>
+			{...props}
+			onClick={handleClick}>
 			{children}
 		</button>
 	);

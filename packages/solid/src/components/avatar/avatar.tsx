@@ -33,7 +33,7 @@ function useAvatar() {
 
 export interface AvatarProps extends JSX.HTMLAttributes<HTMLSpanElement>, AvatarBaseProps {}
 export function Avatar(props: ParentProps<AvatarProps>) {
-	const [local, rest] = splitProps(props, ['class', 'children', 'size']);
+	const [local, rest] = splitProps(props, ['class', 'children', 'size', 'ref']);
 	const [status, setStatus] = createSignal<AvatarImageStatus>('loading');
 	const [hasImage, setHasImage] = createSignal(false);
 	let root: HTMLSpanElement | undefined = undefined;
@@ -41,7 +41,10 @@ export function Avatar(props: ParentProps<AvatarProps>) {
 		<AvatarContext.Provider value={{ status, setStatus, hasImage, setHasImage, root: () => root }}>
 			<span
 				{...rest}
-				ref={root!}
+				ref={(element) => {
+					root = element;
+					if (typeof local.ref === 'function') local.ref(element);
+				}}
 				data-slot="avatar"
 				data-size={local.size ?? 'default'}
 				data-image-status={status()}

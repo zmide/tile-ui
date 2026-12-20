@@ -80,7 +80,9 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(({ className = 
 			return;
 		}
 
-		const triggers = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).filter((trigger) => !trigger.disabled);
+		const triggers = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).filter(
+			(trigger) => !trigger.disabled && trigger.closest('[role="tablist"]') === event.currentTarget,
+		);
 
 		if (triggers.length === 0) {
 			return;
@@ -92,6 +94,8 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(({ className = 
 			nextIndex = 0;
 		} else if (isEnd) {
 			nextIndex = triggers.length - 1;
+		} else if (currentIndex < 0) {
+			nextIndex = isNext ? 0 : triggers.length - 1;
 		} else {
 			const direction = isNext ? 1 : -1;
 			nextIndex = (currentIndex + direction + triggers.length) % triggers.length;
@@ -117,6 +121,7 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(({ className = 
 				if (ref) ref.current = element;
 			}}
 			role="tablist"
+			aria-orientation={context.orientation}
 			data-orientation={context.orientation}
 			data-variant={variant}
 			onKeyDown={handleKeyDown}
@@ -141,8 +146,10 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(({ cla
 	const contentId = `${context.baseId}-content-${value}`;
 
 	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
-		context.select(value);
 		onClick?.(event);
+		if (!event.defaultPrevented && !disabled) {
+			context.select(value);
+		}
 	}
 
 	return (

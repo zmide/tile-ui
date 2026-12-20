@@ -56,6 +56,16 @@ export const Popover = defineComponent({
 	},
 });
 
+function resolveHtmlElement(el: unknown): HTMLElement | null {
+	if (!el) return null;
+	if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) return el;
+	if (typeof el === 'object' && '$el' in el) {
+		const inner = (el as { $el?: unknown }).$el;
+		if (typeof HTMLElement !== 'undefined' && inner instanceof HTMLElement) return inner;
+	}
+	return null;
+}
+
 export const PopoverTrigger = defineComponent({
 	name: 'PopoverTrigger',
 	inheritAttrs: false,
@@ -69,12 +79,15 @@ export const PopoverTrigger = defineComponent({
 		}
 		const context: PopoverContextValue = contextValue;
 
-		function handleClick() {
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
 			context.setOpen(!context.open.value);
 		}
 
 		function setRef(el: unknown) {
-			context.triggerRef.value = (el as HTMLElement | null) ?? null;
+			context.triggerRef.value = resolveHtmlElement(el);
 		}
 
 		const triggerProps = computed(() => ({
@@ -90,10 +103,10 @@ export const PopoverTrigger = defineComponent({
 			const child = slots.default?.()[0];
 
 			if (props.asChild && child) {
-				return cloneVNode(child, mergeProps(child.props ?? {}, triggerProps.value));
+				return cloneVNode(child, mergeProps(attrs, triggerProps.value));
 			}
 
-			return h('button', { ...attrs, ...triggerProps.value, type: 'button', class: [styles[popoverStyleKeys.trigger], attrs.class] }, slots.default?.());
+			return h('button', mergeProps(attrs, triggerProps.value, { type: 'button', class: styles[popoverStyleKeys.trigger] }), slots.default?.());
 		};
 	},
 });
@@ -186,6 +199,7 @@ export const PopoverContent = defineComponent({
 		onMounted(() => {
 			if (context.open.value) {
 				handleOpen();
+				disposeDocListeners?.();
 				disposeDocListeners = addDocListeners();
 			}
 		});
@@ -195,6 +209,7 @@ export const PopoverContent = defineComponent({
 			(open) => {
 				if (open) {
 					handleOpen();
+					disposeDocListeners?.();
 					disposeDocListeners = addDocListeners();
 				} else {
 					handleClose();
@@ -202,6 +217,7 @@ export const PopoverContent = defineComponent({
 					disposeDocListeners = null;
 				}
 			},
+			{ flush: 'post' },
 		);
 
 		watch(

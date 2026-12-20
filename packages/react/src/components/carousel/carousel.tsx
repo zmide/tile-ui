@@ -36,7 +36,7 @@ function useCarousel(): CarouselContextValue {
 
 export interface CarouselProps extends React.HTMLAttributes<HTMLDivElement>, CarouselBaseProps {}
 
-const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(({ className = '', orientation = 'horizontal', children, ...props }, ref) => {
+const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(({ className = '', orientation = 'horizontal', onKeyDownCapture, children, ...props }, ref) => {
 	const viewportRef = useRef<HTMLDivElement | null>(null);
 	const [canScrollPrev, setCanScrollPrev] = useState(false);
 	const [canScrollNext, setCanScrollNext] = useState(false);
@@ -111,12 +111,19 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(({ className = 
 			return;
 		}
 		handleScroll();
+		if (typeof ResizeObserver === 'undefined') {
+			return;
+		}
 		const observer = new ResizeObserver(() => handleScroll());
 		observer.observe(viewport);
 		return () => observer.disconnect();
 	}, [handleScroll]);
 
 	function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+		onKeyDownCapture?.(event);
+		if (event.defaultPrevented) {
+			return;
+		}
 		const isHorizontal = orientation === 'horizontal';
 		if (event.key === (isHorizontal ? 'ArrowLeft' : 'ArrowUp')) {
 			event.preventDefault();
@@ -135,9 +142,9 @@ const Carousel = React.forwardRef<HTMLDivElement, CarouselProps>(({ className = 
 				aria-roledescription="carousel"
 				data-slot="carousel"
 				data-orientation={orientation}
-				onKeyDownCapture={handleKeyDown}
 				className={`${styles[carouselStyleKeys.root]} ${className}`}
-				{...props}>
+				{...props}
+				onKeyDownCapture={handleKeyDown}>
 				{children}
 			</div>
 		</CarouselContext.Provider>
@@ -178,19 +185,25 @@ CarouselItem.displayName = 'CarouselItem';
 
 export interface CarouselPreviousProps extends React.ComponentProps<typeof Button> {}
 
-const CarouselPrevious = React.forwardRef<HTMLButtonElement, CarouselPreviousProps>(({ className = '', variant = 'outline', size = 'icon', ...props }, ref) => {
+const CarouselPrevious = React.forwardRef<HTMLButtonElement, CarouselPreviousProps>(({ className = '', variant = 'outline', size = 'icon', disabled, onClick, ...props }, ref) => {
 	const { scrollPrev, canScrollPrev } = useCarousel();
 
 	return (
 		<Button
 			ref={ref}
+			type="button"
 			data-slot="carousel-previous"
 			variant={variant}
 			size={size}
 			className={`${styles[carouselStyleKeys.previous]} ${className}`}
-			disabled={!canScrollPrev}
-			onClick={scrollPrev}
-			{...props}>
+			{...props}
+			disabled={disabled || !canScrollPrev}
+			onClick={(event) => {
+				onClick?.(event);
+				if (!event.defaultPrevented) {
+					scrollPrev();
+				}
+			}}>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
 				width="16"
@@ -226,19 +239,25 @@ CarouselPrevious.displayName = 'CarouselPrevious';
 
 export interface CarouselNextProps extends React.ComponentProps<typeof Button> {}
 
-const CarouselNext = React.forwardRef<HTMLButtonElement, CarouselNextProps>(({ className = '', variant = 'outline', size = 'icon', ...props }, ref) => {
+const CarouselNext = React.forwardRef<HTMLButtonElement, CarouselNextProps>(({ className = '', variant = 'outline', size = 'icon', disabled, onClick, ...props }, ref) => {
 	const { scrollNext, canScrollNext } = useCarousel();
 
 	return (
 		<Button
 			ref={ref}
+			type="button"
 			data-slot="carousel-next"
 			variant={variant}
 			size={size}
 			className={`${styles[carouselStyleKeys.next]} ${className}`}
-			disabled={!canScrollNext}
-			onClick={scrollNext}
-			{...props}>
+			{...props}
+			disabled={disabled || !canScrollNext}
+			onClick={(event) => {
+				onClick?.(event);
+				if (!event.defaultPrevented) {
+					scrollNext();
+				}
+			}}>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
 				width="16"

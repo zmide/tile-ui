@@ -119,7 +119,7 @@
 	outline: none;
 	user-select: none;
 
-	&:hover {
+	&:hover:not(:disabled) {
 		color: var(--tile-tabs-active-foreground, $foreground);
 	}
 

@@ -55,6 +55,13 @@ export const Input = defineComponent({
 				);
 			}
 
+			const describedBy =
+				[attrs['aria-describedby'], ariaProps.value['aria-describedby']]
+					.filter((value): value is string => typeof value === 'string' && value.length > 0)
+					.filter((value, index, list) => list.indexOf(value) === index)
+					.join(' ') || undefined;
+			const ariaInvalid = ariaProps.value['aria-invalid'] ?? attrs['aria-invalid'];
+
 			children.push(
 				h('input', {
 					...attrs,
@@ -68,8 +75,8 @@ export const Input = defineComponent({
 					readonly: props.readOnly,
 					disabled: props.disabled,
 					required: props.required,
-					'aria-invalid': ariaProps.value['aria-invalid'],
-					'aria-describedby': ariaProps.value['aria-describedby'],
+					'aria-invalid': ariaInvalid,
+					'aria-describedby': describedBy,
 					onInput: [attrs.onInput, onInput].filter(Boolean),
 				}),
 			);

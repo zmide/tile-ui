@@ -180,10 +180,22 @@ export function PopoverContent(props: ParentProps<PopoverContentProps>) {
 	let removeBranch: (() => void) | undefined;
 	let position: ReturnType<typeof createAnchoredPosition> | undefined;
 	let pointerOutsideTarget: EventTarget | null = null;
+	let focusRestoreTimer: number | undefined;
+	let focusRestoreWindow: (Window & typeof globalThis) | undefined;
+
+	function clearFocusRestoreTimer() {
+		if (focusRestoreTimer !== undefined) {
+			focusRestoreWindow?.clearTimeout(focusRestoreTimer);
+			focusRestoreTimer = undefined;
+			focusRestoreWindow = undefined;
+		}
+	}
+
 	createEffect(() => context.setContentId(id()));
 	createEffect(() => setResolvedSide(side()));
 	createEffect(() => {
 		if (!context.open()) return;
+		clearFocusRestoreTimer();
 		const container = resolvePortalContainer(context.parentPortalScope, local.container);
 		context.setPortalContainer(container);
 		position = createAnchoredPosition({
@@ -261,14 +273,22 @@ export function PopoverContent(props: ParentProps<PopoverContentProps>) {
 			if ((reason === 'escape' || reason === 'programmatic') && active && content?.contains(active) && context.trigger()?.isConnected)
 				context.trigger()!.focus({ preventScroll: true });
 			if (reason === 'pointer-outside' && !pointerTargetsFocusableElement(pointerOutsideTarget)) {
-				ownerDocument?.defaultView?.setTimeout(() => {
-					const nextActive = ownerDocument.activeElement;
-					if (
-						(nextActive === ownerDocument.body || nextActive === ownerDocument.documentElement || (nextActive && content?.contains(nextActive))) &&
-						context.trigger()?.isConnected
-					)
-						context.trigger()!.focus({ preventScroll: true });
-				}, 0);
+				const win = ownerDocument?.defaultView;
+				if (win) {
+					clearFocusRestoreTimer();
+					focusRestoreWindow = win;
+					focusRestoreTimer = win.setTimeout(() => {
+						focusRestoreTimer = undefined;
+						focusRestoreWindow = undefined;
+						if (context.open()) return;
+						const nextActive = ownerDocument.activeElement;
+						if (
+							(nextActive === ownerDocument.body || nextActive === ownerDocument.documentElement || (nextActive && content?.contains(nextActive))) &&
+							context.trigger()?.isConnected
+						)
+							context.trigger()!.focus({ preventScroll: true });
+					}, 0);
+				}
 			}
 			pointerOutsideTarget = null;
 		});
@@ -279,7 +299,10 @@ export function PopoverContent(props: ParentProps<PopoverContentProps>) {
 		sideOffset();
 		if (context.open()) position?.recompute();
 	});
-	onCleanup(() => removeBranch?.());
+	onCleanup(() => {
+		clearFocusRestoreTimer();
+		removeBranch?.();
+	});
 
 	return (
 		<Portal mount={resolvePortalContainer(context.parentPortalScope, local.container)}>

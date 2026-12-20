@@ -44,9 +44,11 @@
 .triggerValue {
 	display: flex;
 	flex: 1;
+	min-width: 0;
 	align-items: center;
 	gap: $spacing-2;
 	overflow: hidden;
+	text-overflow: ellipsis;
 	text-align: left;
 
 	&[data-placeholder='true'] {
@@ -69,6 +71,7 @@
 	z-index: $z-dropdown;
 	width: max-content;
 	min-width: 8rem;
+	max-width: calc(100vw - 1rem);
 	max-height: 24rem;
 	overflow: hidden;
 	border-radius: var(--tile-select-panel-radius, $radius);

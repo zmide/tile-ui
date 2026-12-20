@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, type ComputedRef, type InjectionKey, type PropType } from 'vue';
+import { computed, defineComponent, h, inject, mergeProps, onBeforeUnmount, onMounted, provide, ref, useId, type ComputedRef, type InjectionKey, type PropType } from 'vue';
 import {
 	createMediaQueryWatcher,
 	getSidebarMenuButtonStyleKeys,
@@ -84,10 +84,13 @@ export const SidebarProvider = defineComponent({
 			}
 		}
 
+		let stopMediaWatcher: (() => void) | null = null;
+
 		onMounted(() => {
-			createMediaQueryWatcher(SIDEBAR_MEDIA_QUERY, (matches) => {
+			stopMediaWatcher = createMediaQueryWatcher(SIDEBAR_MEDIA_QUERY, (matches) => {
 				isMobile.value = matches;
 			});
+			window.addEventListener('keydown', handleKeyDown);
 		});
 
 		function handleKeyDown(event: KeyboardEvent) {
@@ -97,11 +100,9 @@ export const SidebarProvider = defineComponent({
 			}
 		}
 
-		onMounted(() => {
-			window.addEventListener('keydown', handleKeyDown);
-		});
-
 		onBeforeUnmount(() => {
+			stopMediaWatcher?.();
+			stopMediaWatcher = null;
 			window.removeEventListener('keydown', handleKeyDown);
 		});
 
@@ -206,24 +207,26 @@ export const Sidebar = defineComponent({
 
 export const SidebarTrigger = defineComponent({
 	name: 'SidebarTrigger',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		const context = useSidebar();
 
-		function handleClick() {
-			context.value.toggleSidebar();
+		function handleClick(event: MouseEvent) {
+			if (!event.defaultPrevented) {
+				context.value.toggleSidebar();
+			}
 		}
 
 		return () =>
 			h(
 				Button,
-				{
-					...attrs,
+				mergeProps(attrs, {
 					variant: 'ghost',
 					size: 'icon',
 					'data-slot': 'sidebar-trigger',
-					class: [styles[sidebarStyleKeys.trigger], attrs.class],
+					class: styles[sidebarStyleKeys.trigger],
 					onClick: handleClick,
-				},
+				}),
 				{ default: () => [slots.default?.() ?? renderPanelLeftIcon(), h('span', { class: styles[sidebarStyleKeys.srOnly] }, 'Toggle Sidebar')] },
 			);
 	},
@@ -231,19 +234,26 @@ export const SidebarTrigger = defineComponent({
 
 export const SidebarRail = defineComponent({
 	name: 'SidebarRail',
+	inheritAttrs: false,
 	setup(_props, { attrs }) {
 		const context = useSidebar();
 
 		return () =>
-			h('button', {
-				...attrs,
-				'data-slot': 'sidebar-rail',
-				'aria-label': 'Toggle Sidebar',
-				tabindex: -1,
-				title: 'Toggle Sidebar',
-				class: attrs.class,
-				onClick: () => context.value.toggleSidebar(),
-			});
+			h(
+				'button',
+				mergeProps(attrs, {
+					type: 'button',
+					'data-slot': 'sidebar-rail',
+					'aria-label': 'Toggle Sidebar',
+					tabindex: -1,
+					title: 'Toggle Sidebar',
+					onClick: (event: MouseEvent) => {
+						if (!event.defaultPrevented) {
+							context.value.toggleSidebar();
+						}
+					},
+				}),
+			);
 	},
 });
 
@@ -321,7 +331,7 @@ export const SidebarGroupLabel = defineComponent({
 export const SidebarGroupAction = defineComponent({
 	name: 'SidebarGroupAction',
 	setup(_props, { slots, attrs }) {
-		return () => h('button', { ...attrs, 'data-slot': 'sidebar-group-action', class: [styles[sidebarStyleKeys.groupAction], attrs.class] }, slots.default?.());
+		return () => h('button', { type: 'button', ...attrs, 'data-slot': 'sidebar-group-action', class: [styles[sidebarStyleKeys.groupAction], attrs.class] }, slots.default?.());
 	},
 });
 
@@ -361,6 +371,7 @@ export const SidebarMenuButton = defineComponent({
 			const button = h(
 				'button',
 				{
+					type: 'button',
 					...attrs,
 					'data-slot': 'sidebar-menu-button',
 					'data-size': props.size,
@@ -391,6 +402,7 @@ export const SidebarMenuAction = defineComponent({
 			h(
 				'button',
 				{
+					type: 'button',
 					...attrs,
 					'data-slot': 'sidebar-menu-action',
 					'data-show-on-hover': props.showOnHover ? 'true' : 'false',
@@ -414,7 +426,12 @@ export const SidebarMenuSkeleton = defineComponent({
 		showIcon: { type: Boolean, default: false },
 	},
 	setup(props, { attrs }) {
-		const width = `${Math.floor(Math.random() * 40) + 50}%`;
+		const skeletonId = useId();
+		let hash = 0;
+		for (let i = 0; i < skeletonId.length; i++) {
+			hash = (hash * 31 + skeletonId.charCodeAt(i)) >>> 0;
+		}
+		const width = `${(hash % 40) + 50}%`;
 
 		return () =>
 			h('div', { ...attrs, 'data-slot': 'sidebar-menu-skeleton', class: [styles[sidebarStyleKeys.skeleton], attrs.class] }, [

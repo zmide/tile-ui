@@ -25,8 +25,40 @@ function useSliderContext(): SliderContextValue {
 
 export interface SliderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'value' | 'defaultValue'>, SliderBaseProps {}
 
+function getStepPrecision(value: number): number {
+	const exponent = value.toString().match(/e-(\d+)$/)?.[1];
+	if (exponent) return Number(exponent);
+	return value.toString().split('.')[1]?.length ?? 0;
+}
+
+function snapSliderValue(value: number, min: number, max: number, step: number): number {
+	const safeStep = Number.isFinite(step) && step > 0 ? step : 1;
+	const clamped = clampSliderValue(value, min, max);
+	if (clamped === min || clamped === max) return clamped;
+	const precision = Math.max(getStepPrecision(min), getStepPrecision(max), getStepPrecision(safeStep));
+	const snapped = min + Math.round((clamped - min) / safeStep) * safeStep;
+	return clampSliderValue(Number(snapped.toFixed(precision)), min, max);
+}
+
 const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
-	({ className = '', value, defaultValue = 0, min = 0, max = 100, step = 1, orientation = 'horizontal', disabled = false, onValueChange, children, ...props }, ref) => {
+	(
+		{
+			className = '',
+			value,
+			defaultValue = 0,
+			min = 0,
+			max = 100,
+			step = 1,
+			orientation = 'horizontal',
+			disabled = false,
+			onValueChange,
+			onPointerDown,
+			onPointerMove,
+			children,
+			...props
+		},
+		ref,
+	) => {
 		const [internalValue, setInternalValue] = useState(defaultValue);
 		const currentValue = value !== undefined ? value : internalValue;
 		const clampedValue = clampSliderValue(currentValue, min, max);
@@ -35,8 +67,7 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
 			if (disabled) {
 				return;
 			}
-			const clamped = clampSliderValue(next, min, max);
-			const stepped = clampSliderValue(min + Math.round((clamped - min) / step) * step, min, max);
+			const stepped = snapSliderValue(next, min, max, step);
 			if (value === undefined) {
 				setInternalValue(stepped);
 			}
@@ -45,17 +76,17 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
 
 		function updateFromEvent(event: React.PointerEvent<HTMLDivElement>, element: HTMLElement) {
 			const rect = element.getBoundingClientRect();
-			let next: number;
-			if (orientation === 'vertical') {
-				next = min + ((event.clientY - rect.top) / rect.height) * (max - min);
-			} else {
-				next = min + ((event.clientX - rect.left) / rect.width) * (max - min);
+			const size = orientation === 'vertical' ? rect.height : rect.width;
+			if (size <= 0) {
+				return;
 			}
-			setValue(next);
+			const ratio = orientation === 'vertical' ? (event.clientY - rect.top) / size : (event.clientX - rect.left) / size;
+			setValue(min + ratio * (max - min));
 		}
 
 		function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
-			if (disabled) {
+			onPointerDown?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			event.currentTarget.setPointerCapture(event.pointerId);
@@ -63,7 +94,8 @@ const Slider = React.forwardRef<HTMLDivElement, SliderProps>(
 		}
 
 		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
-			if (disabled || !event.currentTarget.hasPointerCapture(event.pointerId)) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented || disabled || !event.currentTarget.hasPointerCapture(event.pointerId)) {
 				return;
 			}
 			updateFromEvent(event, event.currentTarget);
@@ -98,18 +130,18 @@ SliderTrack.displayName = 'SliderTrack';
 
 export interface SliderRangeProps extends React.HTMLAttributes<HTMLDivElement> {}
 
-const SliderRange = React.forwardRef<HTMLDivElement, SliderRangeProps>(({ className = '', ...props }, ref) => {
+const SliderRange = React.forwardRef<HTMLDivElement, SliderRangeProps>(({ className = '', style, ...props }, ref) => {
 	const context = useSliderContext();
 	const percent = getSliderPercent(context.value, context.min, context.max);
-	const style = context.orientation === 'vertical' ? { height: `${percent}%` } : { width: `${percent}%` };
+	const rangeStyle = context.orientation === 'vertical' ? { height: `${percent}%` } : { width: `${percent}%` };
 
-	return <div ref={ref} data-orientation={context.orientation} className={`${styles[sliderStyleKeys.range]} ${className}`} style={style} {...props} />;
+	return <div ref={ref} data-orientation={context.orientation} className={`${styles[sliderStyleKeys.range]} ${className}`} {...props} style={{ ...style, ...rangeStyle }} />;
 });
 SliderRange.displayName = 'SliderRange';
 
 export interface SliderThumbProps extends React.HTMLAttributes<HTMLSpanElement> {}
 
-const SliderThumb = React.forwardRef<HTMLSpanElement, SliderThumbProps>(({ className = '', onKeyDown, ...props }, ref) => {
+const SliderThumb = React.forwardRef<HTMLSpanElement, SliderThumbProps>(({ className = '', style, onKeyDown, ...props }, ref) => {
 	const context = useSliderContext();
 	const offsetStyle = getSliderOffsetStyle(context.value, context.min, context.max, context.orientation);
 
@@ -160,7 +192,7 @@ const SliderThumb = React.forwardRef<HTMLSpanElement, SliderThumbProps>(({ class
 			aria-orientation={context.orientation}
 			data-orientation={context.orientation}
 			className={`${styles[sliderStyleKeys.thumb]} ${className}`}
-			style={offsetStyle}
+			style={{ ...style, ...offsetStyle }}
 			onKeyDown={handleKeyDown}
 		/>
 	);

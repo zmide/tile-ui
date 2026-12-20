@@ -19,29 +19,50 @@ export function useCopyToClipboard({ timeout = 2000 }: UseCopyToClipboardProps =
 	});
 
 	const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const generationRef = useRef(0);
+	const mountedRef = useRef(true);
 
 	useEffect(() => {
+		mountedRef.current = true;
 		return () => {
+			mountedRef.current = false;
+			generationRef.current += 1;
 			if (timeoutRef.current) {
 				clearTimeout(timeoutRef.current);
+				timeoutRef.current = null;
 			}
 		};
 	}, []);
 
 	const copy = useCallback(
 		async (text: string) => {
-			if (!navigator?.clipboard) {
+			const operation = ++generationRef.current;
+			if (timeoutRef.current) {
+				clearTimeout(timeoutRef.current);
+				timeoutRef.current = null;
+			}
+
+			if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
 				const error = new Error('Clipboard API not available');
-				setCopyState({ copied: false, error });
+				if (mountedRef.current && operation === generationRef.current) {
+					setCopyState({ copied: false, error });
+				}
 				return false;
 			}
 
 			try {
 				await navigator.clipboard.writeText(text);
+				if (!mountedRef.current || operation !== generationRef.current) {
+					return true;
+				}
 				setCopyState({ copied: true, error: null });
 
 				if (timeout) {
 					timeoutRef.current = setTimeout(() => {
+						if (!mountedRef.current || operation !== generationRef.current) {
+							return;
+						}
+						timeoutRef.current = null;
 						setCopyState({ copied: false, error: null });
 					}, timeout);
 				}
@@ -49,7 +70,9 @@ export function useCopyToClipboard({ timeout = 2000 }: UseCopyToClipboardProps =
 				return true;
 			} catch (error) {
 				const err = error instanceof Error ? error : new Error('Failed to copy');
-				setCopyState({ copied: false, error: err });
+				if (mountedRef.current && operation === generationRef.current) {
+					setCopyState({ copied: false, error: err });
+				}
 				return false;
 			}
 		},

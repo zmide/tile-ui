@@ -48,7 +48,8 @@
 		color: var(--tile-input-disabled-color, #{$foreground});
 	}
 
-	&.error {
+	&.error,
+	&[aria-invalid='true'] {
 		border-color: $destructive;
 		box-shadow: var(--tile-input-error-shadow, none);
 

@@ -1,5 +1,22 @@
-import { computed, defineComponent, h, inject, nextTick, onMounted, provide, ref, watch, Teleport, type ComputedRef, type InjectionKey, type Ref } from 'vue';
-import { getNavigationMenuActiveState, getNavigationMenuState, navigationMenuStyleKeys } from '@tile-ui/core';
+import {
+	cloneVNode,
+	computed,
+	defineComponent,
+	h,
+	inject,
+	mergeProps,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	provide,
+	ref,
+	watch,
+	Teleport,
+	type ComputedRef,
+	type InjectionKey,
+	type Ref,
+} from 'vue';
+import { getNavigationMenuActiveState, getNavigationMenuNextIndex, getNavigationMenuState, navigationMenuStyleKeys } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/navigation-menu.module.scss';
 
 interface NavigationMenuContextValue {
@@ -41,11 +58,12 @@ function useNavigationMenuItemContext(): NavigationMenuItemContext {
 	return context;
 }
 
-function navigationMenuChevronIcon() {
+function navigationMenuChevronIcon(state: 'open' | 'closed') {
 	return h(
 		'svg',
 		{
 			class: styles[navigationMenuStyleKeys.chevron],
+			'data-state': state,
 			xmlns: 'http://www.w3.org/2000/svg',
 			width: '16',
 			height: '16',
@@ -63,6 +81,7 @@ function navigationMenuChevronIcon() {
 
 export const NavigationMenu = defineComponent({
 	name: 'NavigationMenu',
+	inheritAttrs: false,
 	props: {
 		viewport: { type: Boolean, default: true },
 		value: { type: String, default: undefined },
@@ -72,8 +91,10 @@ export const NavigationMenu = defineComponent({
 	setup(props, { emit, slots, attrs }) {
 		const internalValue = ref(props.defaultValue);
 		const activeValue = computed(() => (props.value !== undefined ? props.value : internalValue.value));
+		const rootRef = ref<HTMLElement | null>(null);
 		const viewportRef = ref<HTMLDivElement | null>(null);
 		const indicatorRect = ref<{ left: number; width: number } | null>(null);
+		let disposeDocListeners: (() => void) | null = null;
 
 		function setActiveValue(next: string | undefined) {
 			if (props.value === undefined) {
@@ -85,6 +106,46 @@ export const NavigationMenu = defineComponent({
 		function setIndicatorRect(next: { left: number; width: number } | null) {
 			indicatorRect.value = next;
 		}
+
+		function cleanupDocListeners() {
+			disposeDocListeners?.();
+			disposeDocListeners = null;
+		}
+
+		watch(
+			activeValue,
+			(next) => {
+				cleanupDocListeners();
+				if (next === undefined) {
+					indicatorRect.value = null;
+					return;
+				}
+				if (typeof document === 'undefined') {
+					return;
+				}
+				const handlePointerDown = (event: PointerEvent) => {
+					const target = event.target as Node | null;
+					if (!target || rootRef.value?.contains(target)) {
+						return;
+					}
+					setActiveValue(undefined);
+				};
+				const handleKeyDown = (event: KeyboardEvent) => {
+					if (event.key === 'Escape') {
+						setActiveValue(undefined);
+					}
+				};
+				document.addEventListener('pointerdown', handlePointerDown);
+				document.addEventListener('keydown', handleKeyDown);
+				disposeDocListeners = () => {
+					document.removeEventListener('pointerdown', handlePointerDown);
+					document.removeEventListener('keydown', handleKeyDown);
+				};
+			},
+			{ immediate: true },
+		);
+
+		onBeforeUnmount(cleanupDocListeners);
 
 		const context = computed<NavigationMenuContextValue>(() => ({
 			activeValue: activeValue.value,
@@ -98,17 +159,31 @@ export const NavigationMenu = defineComponent({
 		provide(NavigationMenuContextKey, context);
 
 		return () =>
-			h('nav', { ...attrs, 'data-viewport': props.viewport, class: [styles[navigationMenuStyleKeys.root], attrs.class] }, [
-				...(slots.default?.() ?? []),
-				props.viewport ? h(NavigationMenuViewport) : null,
-			]);
+			h(
+				'nav',
+				mergeProps(attrs, {
+					ref: rootRef,
+					'data-viewport': props.viewport,
+					class: styles[navigationMenuStyleKeys.root],
+					onMouseleave: (event: MouseEvent) => {
+						if (!event.defaultPrevented && activeValue.value !== undefined) {
+							setActiveValue(undefined);
+						}
+					},
+				}),
+				[...(slots.default?.() ?? []), props.viewport ? h(NavigationMenuViewport) : null],
+			);
 	},
 });
 
 export const NavigationMenuList = defineComponent({
 	name: 'NavigationMenuList',
+	inheritAttrs: false,
 	setup(_props, { slots, attrs }) {
 		function handleKeydown(event: KeyboardEvent) {
+			if (event.defaultPrevented) {
+				return;
+			}
 			const isNext = event.key === 'ArrowRight';
 			const isPrev = event.key === 'ArrowLeft';
 			const isHome = event.key === 'Home';
@@ -131,14 +206,14 @@ export const NavigationMenuList = defineComponent({
 				nextIndex = triggers.length - 1;
 			} else {
 				const direction = isNext ? 1 : -1;
-				nextIndex = (currentIndex + direction + triggers.length) % triggers.length;
+				nextIndex = getNavigationMenuNextIndex(currentIndex, triggers.length, direction);
 			}
 
 			triggers[nextIndex]?.focus();
 			event.preventDefault();
 		}
 
-		return () => h('ul', { ...attrs, onKeydown: handleKeydown, class: [styles[navigationMenuStyleKeys.list], attrs.class] }, slots.default?.());
+		return () => h('ul', mergeProps(attrs, { onKeydown: handleKeydown, class: styles[navigationMenuStyleKeys.list] }), slots.default?.());
 	},
 });
 
@@ -167,11 +242,21 @@ export const NavigationMenuTrigger = defineComponent({
 		const context = useNavigationMenuContext();
 		const item = useNavigationMenuItemContext();
 
-		function handleClick() {
+		function isTriggerDisabled() {
+			return attrs.disabled === '' || attrs.disabled === true || attrs.disabled === 'true';
+		}
+
+		function handleClick(event: MouseEvent) {
+			if (event.defaultPrevented || isTriggerDisabled()) {
+				return;
+			}
 			context.value.setActiveValue(item.value.isActive ? undefined : item.value.value);
 		}
 
-		function handleMouseEnter() {
+		function handleMouseEnter(event: MouseEvent) {
+			if (event.defaultPrevented || isTriggerDisabled()) {
+				return;
+			}
 			context.value.setActiveValue(item.value.value);
 		}
 
@@ -214,21 +299,24 @@ export const NavigationMenuTrigger = defineComponent({
 			},
 		);
 
-		return () =>
-			h(
+		return () => {
+			const state = getNavigationMenuState(item.value.isActive);
+			const disabled = isTriggerDisabled();
+			return h(
 				'button',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					ref: item.value.triggerRef,
 					type: 'button',
 					'aria-expanded': item.value.isActive,
-					'data-state': getNavigationMenuState(item.value.isActive),
-					class: [styles[navigationMenuStyleKeys.trigger], attrs.class],
+					'data-state': state,
+					'data-disabled': disabled ? 'true' : undefined,
+					class: styles[navigationMenuStyleKeys.trigger],
 					onClick: handleClick,
 					onMouseenter: handleMouseEnter,
-				},
-				[...(slots.default?.() ?? []), navigationMenuChevronIcon()],
+				}),
+				[...(slots.default?.() ?? []), navigationMenuChevronIcon(state)],
 			);
+		};
 	},
 });
 
@@ -290,12 +378,11 @@ export const NavigationMenuIndicator = defineComponent({
 
 			return h(
 				'div',
-				{
-					...attrs,
+				mergeProps(attrs, {
 					'data-state': visible ? 'visible' : 'hidden',
-					class: [styles[navigationMenuStyleKeys.indicator], attrs.class],
+					class: styles[navigationMenuStyleKeys.indicator],
 					style: indicatorStyle,
-				},
+				}),
 				[h('div', { class: styles[navigationMenuStyleKeys.indicatorArrow] })],
 			);
 		};
@@ -311,15 +398,19 @@ export const NavigationMenuLink = defineComponent({
 	},
 	setup(props, { slots, attrs }) {
 		return () => {
+			const linkProps = mergeProps(attrs, {
+				'data-active': getNavigationMenuActiveState(props.active),
+				class: styles[navigationMenuStyleKeys.link],
+			});
+
 			if (props.asChild) {
 				const child = slots.default?.()[0];
 				if (child) {
-					const childProps = (child.props ?? {}) as Record<string, unknown>;
-					return h(child, { ...childProps, 'data-active': getNavigationMenuActiveState(props.active) });
+					return cloneVNode(child, linkProps);
 				}
 			}
 
-			return h('a', { ...attrs, 'data-active': getNavigationMenuActiveState(props.active), class: [styles[navigationMenuStyleKeys.link], attrs.class] }, slots.default?.());
+			return h('a', linkProps, slots.default?.());
 		};
 	},
 });

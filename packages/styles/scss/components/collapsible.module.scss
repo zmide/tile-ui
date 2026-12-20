@@ -16,7 +16,7 @@
 	transition: background-color $transition-fast;
 	outline: none;
 
-	&:hover {
+	&:hover:not(:disabled) {
 		background-color: var(--tile-collapsible-hover-background, $muted);
 	}
 

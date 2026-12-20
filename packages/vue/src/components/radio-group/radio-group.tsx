@@ -30,10 +30,11 @@ export const RadioGroup = defineComponent({
 	setup(props, { emit, slots }) {
 		const internalValue = ref(props.defaultValue);
 		const currentValue = computed(() => (props.modelValue !== undefined ? props.modelValue : internalValue.value));
+		const generatedName = `tile-radio-group-${useId()}`;
 
 		const context = computed<RadioGroupContextValue>(() => ({
 			value: currentValue.value,
-			name: props.name,
+			name: props.name || generatedName,
 			disabled: props.disabled,
 			select: (next: string) => {
 				if (props.disabled) {

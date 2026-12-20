@@ -263,7 +263,7 @@ export interface MenubarContentProps extends React.HTMLAttributes<HTMLDivElement
 }
 
 const MenubarContent = React.forwardRef<HTMLDivElement, MenubarContentProps>(
-	({ className = '', side = 'bottom', align = 'start', sideOffset = 8, alignOffset = -4, container, children, ...props }, ref) => {
+	({ className = '', side = 'bottom', align = 'start', sideOffset = 8, alignOffset = -4, container, style, onKeyDown, children, ...props }, ref) => {
 		const { open, triggerRef, contentId, setOpen } = useMenubarMenuContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<MenubarPosition | null>(null);
@@ -346,6 +346,10 @@ const MenubarContent = React.forwardRef<HTMLDivElement, MenubarContentProps>(
 		}, [open, triggerRef, setOpen]);
 
 		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented) {
+				return;
+			}
 			const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 			if (items.length === 0) {
 				if (event.key === 'Escape') {
@@ -407,9 +411,9 @@ const MenubarContent = React.forwardRef<HTMLDivElement, MenubarContentProps>(
 					data-side={side}
 					data-align={align}
 					className={classes}
-					style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-					onKeyDown={handleKeyDown}
-					{...props}>
+					{...props}
+					style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+					onKeyDown={handleKeyDown}>
 					{children}
 				</div>
 			</MenubarContentContext.Provider>
@@ -470,7 +474,7 @@ MenubarShortcut.displayName = 'MenubarShortcut';
 export interface MenubarItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, MenubarItemBaseProps {}
 
 const MenubarItem = React.forwardRef<HTMLDivElement, MenubarItemProps>(
-	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, children, ...props }, ref) => {
+	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, children, ...props }, ref) => {
 		const { itemsRef, close } = useMenubarContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 
@@ -495,7 +499,8 @@ const MenubarItem = React.forwardRef<HTMLDivElement, MenubarItemProps>(
 		}
 
 		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-			if (disabled) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			onSelect?.(event.nativeEvent);
@@ -504,7 +509,7 @@ const MenubarItem = React.forwardRef<HTMLDivElement, MenubarItemProps>(
 
 		const classes = [styles[menubarStyleKeys.item], className].filter(Boolean).join(' ');
 		return (
-			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} onClick={handleClick} {...props}>
+			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
 				{children}
 			</div>
 		);
@@ -757,7 +762,7 @@ export interface MenubarSubContentProps extends React.HTMLAttributes<HTMLDivElem
 }
 
 const MenubarSubContent = React.forwardRef<HTMLDivElement, MenubarSubContentProps>(
-	({ className = '', side = 'right', align = 'start', sideOffset = 0, alignOffset = 0, container, children, ...props }, ref) => {
+	({ className = '', side = 'right', align = 'start', sideOffset = 0, alignOffset = 0, container, style, onKeyDown, children, ...props }, ref) => {
 		const { open, setOpen, triggerRef } = useMenubarSubContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<MenubarPosition | null>(null);
@@ -827,6 +832,10 @@ const MenubarSubContent = React.forwardRef<HTMLDivElement, MenubarSubContentProp
 		}, [open, triggerRef, setOpen]);
 
 		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented) {
+				return;
+			}
 			const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 
 			if (event.key === 'Escape' || event.key === 'ArrowLeft') {
@@ -877,9 +886,9 @@ const MenubarSubContent = React.forwardRef<HTMLDivElement, MenubarSubContentProp
 					data-side={side}
 					data-align={align}
 					className={classes}
-					style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-					onKeyDown={handleKeyDown}
-					{...props}>
+					{...props}
+					style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+					onKeyDown={handleKeyDown}>
 					{children}
 				</div>
 			</MenubarContentContext.Provider>

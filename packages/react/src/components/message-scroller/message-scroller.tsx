@@ -81,7 +81,7 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 
 	useEffect(() => {
 		const content = contentRef.current;
-		if (!content) {
+		if (!content || typeof ResizeObserver === 'undefined') {
 			return;
 		}
 		const observer = new ResizeObserver(() => {
@@ -89,10 +89,10 @@ function MessageScrollerProvider({ children }: MessageScrollerProviderProps) {
 			if (!viewport) {
 				return;
 			}
-			updateScrollState(viewport);
 			if (stickToBottomRef.current) {
 				scrollScrollerToEnd(viewport, 'auto');
 			}
+			updateScrollState(viewport);
 		});
 		observer.observe(content);
 		return () => observer.disconnect();

@@ -126,10 +126,15 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	background-color: transparent;
 	color: $sidebar-fg;
 	cursor: pointer;
+	outline: none;
 
 	&:hover {
 		background-color: $sidebar-accent;
 		color: $sidebar-accent-fg;
+	}
+
+	&:focus-visible {
+		box-shadow: 0 0 0 2px $sidebar-ring;
 	}
 
 	svg {
@@ -202,6 +207,7 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	}
 
 	> span:last-child {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -260,10 +266,15 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	background-color: transparent;
 	color: $sidebar-fg;
 	cursor: pointer;
+	outline: none;
 
 	&:hover {
 		background-color: $sidebar-accent;
 		color: $sidebar-accent-fg;
+	}
+
+	&:focus-visible {
+		box-shadow: 0 0 0 2px $sidebar-ring;
 	}
 
 	svg {
@@ -275,7 +286,9 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 // 菜单徽标
 .menuBadge {
 	position: absolute;
+	top: 50%;
 	right: $spacing-1;
+	transform: translateY(-50%);
 	display: flex;
 	height: 1.25rem;
 	min-width: 1.25rem;
@@ -329,6 +342,10 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 		color: $sidebar-accent-fg;
 	}
 
+	&:focus-visible {
+		box-shadow: 0 0 0 2px $sidebar-ring;
+	}
+
 	&[data-active='true'] {
 		background-color: var(--tile-sidebar-active-background, $sidebar-accent);
 		color: var(--tile-sidebar-active-foreground, $sidebar-accent-fg);
@@ -341,6 +358,7 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	}
 
 	> span:last-child {
+		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -364,10 +382,15 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	background-color: transparent;
 	color: var(--tile-sidebar-foreground, $foreground);
 	cursor: pointer;
+	outline: none;
 
 	&:hover {
 		background-color: var(--tile-sidebar-hover-background, $accent);
 		color: var(--tile-sidebar-hover-foreground, $accent-foreground);
+	}
+
+	&:focus-visible {
+		box-shadow: 0 0 0 2px $sidebar-ring;
 	}
 
 	svg {
@@ -405,6 +428,7 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	position: relative;
 	display: flex;
 	width: 100%;
+	min-width: 0;
 	flex: 1;
 	flex-direction: column;
 	background-color: var(--tile-sidebar-inset-background, $background);
@@ -415,6 +439,7 @@ $sidebar-ring: var(--tile-sidebar-focus, var(--sidebar-ring));
 	.groupLabel,
 	.menuButton > span:last-child,
 	.menuSubButton > span:last-child,
+	.menuAction,
 	.menuBadge,
 	.menuSub,
 	.groupAction {

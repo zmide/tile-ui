@@ -40,6 +40,12 @@
 		height: 1rem;
 	}
 
+	&.sizeDefault {
+		height: var(--tile-pagination-height, 2.25rem);
+		min-width: var(--tile-pagination-height, 2.25rem);
+		padding: var(--tile-pagination-padding, 0 $spacing-3);
+	}
+
 	&.sizeSm {
 		height: var(--tile-pagination-sm-height, 2rem);
 		min-width: var(--tile-pagination-sm-height, 2rem);

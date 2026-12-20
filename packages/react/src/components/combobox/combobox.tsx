@@ -126,6 +126,7 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 				if (event.key === 'Escape') {
 					event.preventDefault();
 					setOpenState(false);
+					triggerRef.current?.focus();
 				}
 				return;
 			}
@@ -150,7 +151,6 @@ const Combobox = React.forwardRef<HTMLDivElement, ComboboxProps>(
 					setActiveValue(enabledItems[enabledItems.length - 1].value);
 					break;
 				case 'Enter':
-				case ' ':
 					event.preventDefault();
 					handleSelect(enabledItems[currentIndex >= 0 ? currentIndex : 0]);
 					break;

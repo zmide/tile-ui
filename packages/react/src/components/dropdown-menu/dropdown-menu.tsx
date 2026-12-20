@@ -233,7 +233,7 @@ export interface DropdownMenuContentProps extends React.HTMLAttributes<HTMLDivEl
 }
 
 const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContentProps>(
-	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, alignOffset = 0, container, children, ...props }, ref) => {
+	({ className = '', side = 'bottom', align = 'center', sideOffset = 4, alignOffset = 0, container, style, onKeyDown, children, ...props }, ref) => {
 		const { open, triggerRef, contentId, closeAll } = useDropdownMenuContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<DropdownMenuPosition | null>(null);
@@ -316,6 +316,10 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
 		}, [open, triggerRef, closeAll]);
 
 		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented) {
+				return;
+			}
 			const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 			if (items.length === 0) {
 				if (event.key === 'Escape') {
@@ -377,9 +381,9 @@ const DropdownMenuContent = React.forwardRef<HTMLDivElement, DropdownMenuContent
 					data-side={side}
 					data-align={align}
 					className={classes}
-					style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-					onKeyDown={handleKeyDown}
-					{...props}>
+					{...props}
+					style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+					onKeyDown={handleKeyDown}>
 					{children}
 				</div>
 			</DropdownMenuContentContext.Provider>
@@ -440,7 +444,7 @@ DropdownMenuShortcut.displayName = 'DropdownMenuShortcut';
 export interface DropdownMenuItemProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'onSelect'>, DropdownMenuItemBaseProps {}
 
 const DropdownMenuItem = React.forwardRef<HTMLDivElement, DropdownMenuItemProps>(
-	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, children, ...props }, ref) => {
+	({ className = '', inset = false, variant = 'default', disabled = false, onSelect, onClick, children, ...props }, ref) => {
 		const { itemsRef, close } = useDropdownMenuContentContext();
 		const itemRef = useRef<HTMLDivElement | null>(null);
 
@@ -465,7 +469,8 @@ const DropdownMenuItem = React.forwardRef<HTMLDivElement, DropdownMenuItemProps>
 		}
 
 		function handleClick(event: React.MouseEvent<HTMLDivElement>) {
-			if (disabled) {
+			onClick?.(event);
+			if (event.defaultPrevented || disabled) {
 				return;
 			}
 			onSelect?.(event.nativeEvent);
@@ -474,7 +479,7 @@ const DropdownMenuItem = React.forwardRef<HTMLDivElement, DropdownMenuItemProps>
 
 		const classes = [styles[dropdownMenuStyleKeys.item], className].filter(Boolean).join(' ');
 		return (
-			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} onClick={handleClick} {...props}>
+			<div ref={setRef} role="menuitem" tabIndex={-1} data-inset={inset} data-variant={variant} data-disabled={disabled} className={classes} {...props} onClick={handleClick}>
 				{children}
 			</div>
 		);
@@ -729,7 +734,7 @@ export interface DropdownMenuSubContentProps extends React.HTMLAttributes<HTMLDi
 }
 
 const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, DropdownMenuSubContentProps>(
-	({ className = '', side = 'right', align = 'start', sideOffset = 0, alignOffset = 0, container, children, ...props }, ref) => {
+	({ className = '', side = 'right', align = 'start', sideOffset = 0, alignOffset = 0, container, style, onKeyDown, children, ...props }, ref) => {
 		const { open, setOpen, triggerRef } = useDropdownMenuSubContext();
 		const portalContainer = usePortalContainer(container);
 		const [position, setPosition] = useState<DropdownMenuPosition | null>(null);
@@ -799,6 +804,10 @@ const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, DropdownMenuSubC
 		}, [open, triggerRef, setOpen]);
 
 		function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+			onKeyDown?.(event);
+			if (event.defaultPrevented) {
+				return;
+			}
 			const items = itemsRef.current.filter((item) => item.getAttribute('data-disabled') !== 'true');
 
 			if (event.key === 'Escape' || event.key === 'ArrowLeft') {
@@ -849,9 +858,9 @@ const DropdownMenuSubContent = React.forwardRef<HTMLDivElement, DropdownMenuSubC
 					data-side={side}
 					data-align={align}
 					className={classes}
-					style={position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined}
-					onKeyDown={handleKeyDown}
-					{...props}>
+					{...props}
+					style={{ ...style, ...(position ? { top: `${position.top}px`, left: `${position.left}px` } : undefined) }}
+					onKeyDown={handleKeyDown}>
 					{children}
 				</div>
 			</DropdownMenuContentContext.Provider>

@@ -26,6 +26,8 @@ const RadioGroup = React.forwardRef<HTMLDivElement, RadioGroupProps>(
 	({ className = '', value, defaultValue = '', onValueChange, orientation = 'vertical', name = '', disabled = false, children, ...props }, ref) => {
 		const [internalValue, setInternalValue] = useState(defaultValue);
 		const currentValue = value !== undefined ? value : internalValue;
+		const generatedName = useId();
+		const groupName = name || generatedName;
 
 		function select(next: string) {
 			if (disabled) {
@@ -38,7 +40,7 @@ const RadioGroup = React.forwardRef<HTMLDivElement, RadioGroupProps>(
 		}
 
 		return (
-			<RadioGroupContext.Provider value={{ value: currentValue, name, disabled, select }}>
+			<RadioGroupContext.Provider value={{ value: currentValue, name: groupName, disabled, select }}>
 				<div
 					ref={ref}
 					role="radiogroup"

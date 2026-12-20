@@ -26,11 +26,24 @@ interface TooltipContextValue {
 	triggerRef: Ref<HTMLElement | null>;
 	contentId: string;
 	setOpen: (open: boolean) => void;
+	scheduleOpen: () => void;
+	scheduleClose: () => void;
+	clearTimers: () => void;
 }
 
 const TooltipContextKey: InjectionKey<TooltipContextValue> = Symbol('tile-tooltip');
 
 const TooltipProviderContextKey: InjectionKey<Ref<number>> = Symbol('tile-tooltip-provider');
+
+function resolveHtmlElement(el: unknown): HTMLElement | null {
+	if (!el) return null;
+	if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) return el;
+	if (typeof el === 'object' && '$el' in el) {
+		const inner = (el as { $el?: unknown }).$el;
+		if (typeof HTMLElement !== 'undefined' && inner instanceof HTMLElement) return inner;
+	}
+	return null;
+}
 
 export const TooltipProvider = defineComponent({
 	name: 'TooltipProvider',
@@ -38,7 +51,7 @@ export const TooltipProvider = defineComponent({
 		delayDuration: { type: Number, default: 0 },
 	},
 	setup(props, { slots }) {
-		const delayDuration = ref(props.delayDuration);
+		const delayDuration = computed(() => props.delayDuration);
 		provide(TooltipProviderContextKey, delayDuration);
 
 		return () => slots.default?.();
@@ -53,10 +66,13 @@ export const Tooltip = defineComponent({
 	},
 	emits: ['update:open'],
 	setup(props, { emit, slots }) {
+		const provider = inject(TooltipProviderContextKey, undefined);
 		const internalOpen = ref(props.defaultOpen);
 		const isOpen = computed(() => (props.open !== undefined ? props.open : internalOpen.value));
 		const triggerRef = ref<HTMLElement | null>(null);
 		const contentId = `tile-tooltip-${useId()}`;
+		let openTimer: ReturnType<typeof setTimeout> | null = null;
+		let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 		function setOpen(next: boolean) {
 			if (props.open === undefined) {
@@ -65,7 +81,36 @@ export const Tooltip = defineComponent({
 			emit('update:open', next);
 		}
 
-		provide(TooltipContextKey, { open: isOpen, triggerRef, contentId, setOpen });
+		function clearTimers() {
+			if (openTimer) {
+				clearTimeout(openTimer);
+				openTimer = null;
+			}
+			if (closeTimer) {
+				clearTimeout(closeTimer);
+				closeTimer = null;
+			}
+		}
+
+		function scheduleOpen() {
+			clearTimers();
+			openTimer = setTimeout(() => {
+				openTimer = null;
+				setOpen(true);
+			}, provider?.value ?? 0);
+		}
+
+		function scheduleClose() {
+			clearTimers();
+			closeTimer = setTimeout(() => {
+				closeTimer = null;
+				setOpen(false);
+			}, TOOLTIP_CLOSE_DELAY_MS);
+		}
+
+		onBeforeUnmount(clearTimers);
+
+		provide(TooltipContextKey, { open: isOpen, triggerRef, contentId, setOpen, scheduleOpen, scheduleClose, clearTimers });
 
 		return () => h('div', { class: styles[tooltipStyleKeys.root] }, slots.default?.());
 	},
@@ -79,76 +124,45 @@ export const TooltipTrigger = defineComponent({
 	},
 	setup(props, { slots, attrs }) {
 		const contextValue = inject(TooltipContextKey);
-		const provider = inject(TooltipProviderContextKey);
 		if (!contextValue) {
 			throw new Error('TooltipTrigger must be used within <Tooltip>.');
 		}
 		const context: TooltipContextValue = contextValue;
-		const delayDuration = provider?.value ?? 0;
 
-		let openTimer: ReturnType<typeof setTimeout> | null = null;
-		let closeTimer: ReturnType<typeof setTimeout> | null = null;
-
-		function clearOpenTimer() {
-			if (openTimer) {
-				clearTimeout(openTimer);
-				openTimer = null;
+		function handleMouseenter(event: MouseEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
 			}
 		}
 
-		function clearCloseTimer() {
-			if (closeTimer) {
-				clearTimeout(closeTimer);
-				closeTimer = null;
+		function handleMouseleave(event: MouseEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
 			}
 		}
 
-		function scheduleOpen() {
-			clearOpenTimer();
-			openTimer = setTimeout(() => context.setOpen(true), delayDuration);
+		function handleFocus(event: FocusEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
+			}
 		}
 
-		function scheduleClose() {
-			clearCloseTimer();
-			closeTimer = setTimeout(() => context.setOpen(false), TOOLTIP_CLOSE_DELAY_MS);
-		}
-
-		function handleMouseenter() {
-			clearCloseTimer();
-			scheduleOpen();
-		}
-
-		function handleMouseleave() {
-			clearOpenTimer();
-			scheduleClose();
-		}
-
-		function handleFocus() {
-			clearCloseTimer();
-			scheduleOpen();
-		}
-
-		function handleBlur() {
-			clearOpenTimer();
-			clearCloseTimer();
-			context.setOpen(false);
-		}
-
-		function handleKeydown(event: KeyboardEvent) {
-			if (event.key === 'Escape') {
-				clearOpenTimer();
-				clearCloseTimer();
+		function handleBlur(event: FocusEvent) {
+			if (!event.defaultPrevented) {
+				context.clearTimers();
 				context.setOpen(false);
 			}
 		}
 
-		onBeforeUnmount(() => {
-			clearOpenTimer();
-			clearCloseTimer();
-		});
+		function handleKeydown(event: KeyboardEvent) {
+			if (event.key === 'Escape') {
+				context.clearTimers();
+				context.setOpen(false);
+			}
+		}
 
 		function setRef(el: unknown) {
-			context.triggerRef.value = (el as HTMLElement | null) ?? null;
+			context.triggerRef.value = resolveHtmlElement(el);
 		}
 
 		const triggerProps = computed(() => ({
@@ -166,19 +180,10 @@ export const TooltipTrigger = defineComponent({
 			const child = slots.default?.()[0];
 
 			if (props.asChild && child) {
-				return cloneVNode(child, mergeProps(child.props ?? {}, triggerProps.value));
+				return cloneVNode(child, mergeProps(attrs, triggerProps.value));
 			}
 
-			return h(
-				'button',
-				{
-					...attrs,
-					...triggerProps.value,
-					type: 'button',
-					class: [styles[tooltipStyleKeys.trigger], attrs.class],
-				},
-				slots.default?.(),
-			);
+			return h('button', mergeProps(attrs, triggerProps.value, { type: 'button', class: styles[tooltipStyleKeys.trigger] }), slots.default?.());
 		};
 	},
 });
@@ -202,23 +207,17 @@ export const TooltipContent = defineComponent({
 		const contentRef = ref<HTMLElement | null>(null);
 		const position = ref<{ top: number; left: number } | null>(null);
 
-		let closeTimer: ReturnType<typeof setTimeout> | null = null;
-
-		function clearCloseTimer() {
-			if (closeTimer) {
-				clearTimeout(closeTimer);
-				closeTimer = null;
+		function handlePointerenter(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.clearTimers();
+				context.setOpen(true);
 			}
 		}
 
-		function handlePointerenter() {
-			clearCloseTimer();
-			context.setOpen(true);
-		}
-
-		function handlePointerleave() {
-			clearCloseTimer();
-			closeTimer = setTimeout(() => context.setOpen(false), TOOLTIP_CLOSE_DELAY_MS);
+		function handlePointerleave(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
+			}
 		}
 
 		function updatePosition() {
@@ -261,6 +260,7 @@ export const TooltipContent = defineComponent({
 					removeListeners();
 				}
 			},
+			{ flush: 'post' },
 		);
 
 		watch(
@@ -273,35 +273,27 @@ export const TooltipContent = defineComponent({
 		);
 
 		onBeforeUnmount(() => {
-			clearCloseTimer();
 			removeListeners();
 		});
 
 		return () => {
 			const open = context.open.value;
-			const userClass = attrs.class;
-			const userStyle = attrs.style;
-			const restAttrs = { ...attrs };
-			delete restAttrs.class;
-			delete restAttrs.style;
-
 			const children = [...(slots.default?.() ?? []), h('span', { class: styles[tooltipStyleKeys.arrow], 'aria-hidden': 'true' })];
 
 			return h(Teleport, { to: portalContainer.value }, [
 				h(
 					'div',
-					{
-						...restAttrs,
+					mergeProps(attrs, {
 						ref: contentRef,
 						id: context.contentId,
 						role: 'tooltip',
 						'data-state': getTooltipState(open),
 						'data-side': props.side,
-						class: [styles[tooltipStyleKeys.content], userClass],
-						style: position.value ? [userStyle, { top: `${position.value.top}px`, left: `${position.value.left}px` }] : userStyle,
+						class: styles[tooltipStyleKeys.content],
+						style: position.value ? { top: `${position.value.top}px`, left: `${position.value.left}px` } : undefined,
 						onPointerenter: handlePointerenter,
 						onPointerleave: handlePointerleave,
-					},
+					}),
 					children,
 				),
 			]);

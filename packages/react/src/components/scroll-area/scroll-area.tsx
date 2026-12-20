@@ -42,138 +42,153 @@ interface ScrollBarMetrics {
 
 export interface ScrollBarProps extends React.HTMLAttributes<HTMLDivElement>, ScrollBarBaseProps {}
 
-const ScrollBar = React.forwardRef<HTMLDivElement, ScrollBarProps>(({ className = '', orientation = 'vertical', ...props }, ref) => {
-	const context = useScrollAreaContext();
-	const trackRef = useRef<HTMLDivElement | null>(null);
-	const dragRef = useRef<number | null>(null);
-	const [metrics, setMetrics] = useState<ScrollBarMetrics>({ size: 0, offset: 0, visible: false });
-	const isVertical = orientation === 'vertical';
+const ScrollBar = React.forwardRef<HTMLDivElement, ScrollBarProps>(
+	({ className = '', orientation = 'vertical', style, onPointerDown, onPointerMove, onPointerUp, ...props }, ref) => {
+		const context = useScrollAreaContext();
+		const trackRef = useRef<HTMLDivElement | null>(null);
+		const dragRef = useRef<number | null>(null);
+		const [metrics, setMetrics] = useState<ScrollBarMetrics>({ size: 0, offset: 0, visible: false });
+		const isVertical = orientation === 'vertical';
 
-	useEffect(() => {
-		const viewport = context.viewportRef.current;
-		const track = trackRef.current;
-		if (!viewport || !track) {
-			return;
-		}
+		useEffect(() => {
+			const viewport = context.viewportRef.current;
+			const track = trackRef.current;
+			if (!viewport || !track) {
+				return;
+			}
 
-		function update() {
+			function update() {
+				const track = trackRef.current;
+				const viewport = context.viewportRef.current;
+				if (!track || !viewport) {
+					return;
+				}
+				const trackSize = isVertical ? track.clientHeight : track.clientWidth;
+				const scrollable = isVertical ? viewport.scrollHeight - viewport.clientHeight : viewport.scrollWidth - viewport.clientWidth;
+				const visibleSize = isVertical ? viewport.clientHeight : viewport.clientWidth;
+				const total = visibleSize + scrollable;
+				const size = total > 0 ? Math.max((visibleSize / total) * trackSize, 24) : 0;
+				const maxOffset = trackSize - size;
+				const scrollPos = isVertical ? viewport.scrollTop : viewport.scrollLeft;
+				const offset = scrollable > 0 && maxOffset > 0 ? (scrollPos / scrollable) * maxOffset : 0;
+				setMetrics({ size, offset, visible: scrollable > 0 });
+			}
+
+			update();
+			viewport.addEventListener('scroll', update, { passive: true });
+			window.addEventListener('resize', update);
+			const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
+			observer?.observe(viewport);
+			observer?.observe(track);
+			const mutationObserver = typeof MutationObserver !== 'undefined' ? new MutationObserver(update) : null;
+			mutationObserver?.observe(viewport, { childList: true, subtree: true, characterData: true });
+
+			return () => {
+				viewport.removeEventListener('scroll', update);
+				window.removeEventListener('resize', update);
+				observer?.disconnect();
+				mutationObserver?.disconnect();
+			};
+		}, [context.viewportRef, isVertical]);
+
+		function scrollToOffset(offset: number) {
 			const track = trackRef.current;
 			const viewport = context.viewportRef.current;
 			if (!track || !viewport) {
 				return;
 			}
 			const trackSize = isVertical ? track.clientHeight : track.clientWidth;
+			const maxOffset = trackSize - metrics.size;
 			const scrollable = isVertical ? viewport.scrollHeight - viewport.clientHeight : viewport.scrollWidth - viewport.clientWidth;
-			const visibleSize = isVertical ? viewport.clientHeight : viewport.clientWidth;
-			const total = visibleSize + scrollable;
-			const size = total > 0 ? Math.max((visibleSize / total) * trackSize, 24) : 0;
-			const maxOffset = trackSize - size;
-			const scrollPos = isVertical ? viewport.scrollTop : viewport.scrollLeft;
-			const offset = scrollable > 0 && maxOffset > 0 ? (scrollPos / scrollable) * maxOffset : 0;
-			setMetrics({ size, offset, visible: scrollable > 0 });
+			if (maxOffset <= 0 || scrollable <= 0) {
+				return;
+			}
+			const ratio = offset / maxOffset;
+			if (isVertical) {
+				viewport.scrollTop = ratio * scrollable;
+			} else {
+				viewport.scrollLeft = ratio * scrollable;
+			}
 		}
 
-		update();
-		viewport.addEventListener('scroll', update, { passive: true });
-		window.addEventListener('resize', update);
-		const observer = new ResizeObserver(update);
-		observer.observe(viewport);
-		observer.observe(track);
-
-		return () => {
-			viewport.removeEventListener('scroll', update);
-			window.removeEventListener('resize', update);
-			observer.disconnect();
-		};
-	}, [context.viewportRef, isVertical]);
-
-	function scrollToOffset(offset: number) {
-		const track = trackRef.current;
-		const viewport = context.viewportRef.current;
-		if (!track || !viewport) {
-			return;
+		function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerDown?.(event);
+			if (event.defaultPrevented || !metrics.visible) {
+				return;
+			}
+			const track = trackRef.current;
+			if (!track) {
+				return;
+			}
+			track.setPointerCapture(event.pointerId);
+			const rect = track.getBoundingClientRect();
+			const pos = isVertical ? event.clientY : event.clientX;
+			const trackStart = isVertical ? rect.top : rect.left;
+			const trackSize = isVertical ? rect.height : rect.width;
+			const maxOffset = trackSize - metrics.size;
+			const offset = Math.min(Math.max(0, pos - trackStart - metrics.size / 2), maxOffset);
+			dragRef.current = offset;
+			scrollToOffset(offset);
 		}
-		const trackSize = isVertical ? track.clientHeight : track.clientWidth;
-		const maxOffset = trackSize - metrics.size;
-		const scrollable = isVertical ? viewport.scrollHeight - viewport.clientHeight : viewport.scrollWidth - viewport.clientWidth;
-		if (maxOffset <= 0 || scrollable <= 0) {
-			return;
+
+		function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerMove?.(event);
+			if (event.defaultPrevented) {
+				return;
+			}
+			const dragOffset = dragRef.current;
+			const track = trackRef.current;
+			if (dragOffset === null || !track || !track.hasPointerCapture(event.pointerId)) {
+				return;
+			}
+			const rect = track.getBoundingClientRect();
+			const pos = isVertical ? event.clientY : event.clientX;
+			const trackStart = isVertical ? rect.top : rect.left;
+			const trackSize = isVertical ? rect.height : rect.width;
+			const maxOffset = trackSize - metrics.size;
+			const offset = Math.min(Math.max(0, pos - trackStart - metrics.size / 2), maxOffset);
+			dragRef.current = offset;
+			scrollToOffset(offset);
 		}
-		const ratio = offset / maxOffset;
-		if (isVertical) {
-			viewport.scrollTop = ratio * scrollable;
-		} else {
-			viewport.scrollLeft = ratio * scrollable;
+
+		function handlePointerUp(event: React.PointerEvent<HTMLDivElement>) {
+			onPointerUp?.(event);
+			dragRef.current = null;
 		}
-	}
 
-	function handlePointerDown(event: React.PointerEvent<HTMLDivElement>) {
-		const track = trackRef.current;
-		if (!track) {
-			return;
+		function setTrackRef(element: HTMLDivElement | null) {
+			trackRef.current = element;
+
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
+			}
 		}
-		track.setPointerCapture(event.pointerId);
-		const rect = track.getBoundingClientRect();
-		const pos = isVertical ? event.clientY : event.clientX;
-		const trackStart = isVertical ? rect.top : rect.left;
-		const trackSize = isVertical ? rect.height : rect.width;
-		const maxOffset = trackSize - metrics.size;
-		const offset = Math.min(Math.max(0, pos - trackStart - metrics.size / 2), maxOffset);
-		dragRef.current = offset;
-		scrollToOffset(offset);
-	}
 
-	function handlePointerMove(event: React.PointerEvent<HTMLDivElement>) {
-		const dragOffset = dragRef.current;
-		const track = trackRef.current;
-		if (dragOffset === null || !track || !track.hasPointerCapture(event.pointerId)) {
-			return;
-		}
-		const rect = track.getBoundingClientRect();
-		const pos = isVertical ? event.clientY : event.clientX;
-		const trackStart = isVertical ? rect.top : rect.left;
-		const trackSize = isVertical ? rect.height : rect.width;
-		const maxOffset = trackSize - metrics.size;
-		const offset = Math.min(Math.max(0, pos - trackStart - metrics.size / 2), maxOffset);
-		dragRef.current = offset;
-		scrollToOffset(offset);
-	}
-
-	function handlePointerUp() {
-		dragRef.current = null;
-	}
-
-	function setTrackRef(element: HTMLDivElement | null) {
-		trackRef.current = element;
-
-		if (typeof ref === 'function') {
-			ref(element);
-		} else if (ref) {
-			ref.current = element;
-		}
-	}
-
-	return (
-		<div
-			{...props}
-			ref={setTrackRef}
-			data-orientation={orientation}
-			className={`${styles[scrollAreaStyleKeys.scrollbar]} ${styles[getScrollBarSizeKey(orientation)]} ${className}`}
-			style={{ opacity: metrics.visible ? 1 : 0 }}
-			onPointerDown={handlePointerDown}
-			onPointerMove={handlePointerMove}
-			onPointerUp={handlePointerUp}>
+		return (
 			<div
-				className={styles[scrollAreaStyleKeys.thumb]}
-				style={
-					isVertical
-						? { height: `${metrics.size}px`, transform: `translateY(${metrics.offset}px)` }
-						: { width: `${metrics.size}px`, transform: `translateX(${metrics.offset}px)` }
-				}
-			/>
-		</div>
-	);
-});
+				{...props}
+				ref={setTrackRef}
+				data-orientation={orientation}
+				data-visible={metrics.visible ? 'true' : 'false'}
+				className={`${styles[scrollAreaStyleKeys.scrollbar]} ${styles[getScrollBarSizeKey(orientation)]} ${className}`}
+				style={{ ...style, opacity: metrics.visible ? 1 : 0, pointerEvents: metrics.visible ? undefined : 'none' }}
+				onPointerDown={handlePointerDown}
+				onPointerMove={handlePointerMove}
+				onPointerUp={handlePointerUp}>
+				<div
+					className={styles[scrollAreaStyleKeys.thumb]}
+					style={
+						isVertical
+							? { height: `${metrics.size}px`, transform: `translateY(${metrics.offset}px)` }
+							: { width: `${metrics.size}px`, transform: `translateX(${metrics.offset}px)` }
+					}
+				/>
+			</div>
+		);
+	},
+);
 ScrollBar.displayName = 'ScrollBar';
 
 export { ScrollArea, ScrollBar };

@@ -47,7 +47,7 @@
 		color $transition-fast;
 	cursor: pointer;
 
-	&:hover {
+	&:hover:not(:disabled):not([data-disabled='true']) {
 		background-color: var(--tile-navigation-hover-background, $accent);
 		color: var(--tile-navigation-hover-foreground, $accent-foreground);
 	}
@@ -57,13 +57,14 @@
 		color: var(--tile-navigation-hover-foreground, $accent-foreground);
 	}
 
-	&[data-disabled='true'] {
+	&[data-disabled='true'],
+	&:disabled {
 		pointer-events: none;
 		opacity: 0.5;
 	}
 
 	&:focus-visible {
-		box-shadow: var(--tile-navigation-focus-shadow, none);
+		box-shadow: var(--tile-navigation-focus-shadow, 0 0 0 2px $background, 0 0 0 4px $ring);
 	}
 }
 
@@ -85,7 +86,7 @@
 	position: absolute;
 	top: 100%;
 	left: 0;
-	z-index: $z-dropdown;
+	z-index: $z-navigation;
 	min-width: 12rem;
 	margin-top: $spacing-1_5;
 	border-radius: var(--tile-navigation-panel-radius, $radius);
@@ -125,7 +126,7 @@
 	position: absolute;
 	top: 100%;
 	left: 0;
-	z-index: $z-dropdown;
+	z-index: $z-navigation;
 	display: flex;
 	justify-content: center;
 	margin-top: $spacing-1_5;
@@ -222,7 +223,7 @@
 	}
 
 	&:focus-visible {
-		box-shadow: var(--tile-navigation-focus-shadow, none);
+		box-shadow: var(--tile-navigation-focus-shadow, 0 0 0 2px $background, 0 0 0 4px $ring);
 	}
 }
 

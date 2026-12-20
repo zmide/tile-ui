@@ -63,7 +63,7 @@ const Calendar = React.forwardRef<HTMLDivElement, CalendarProps>(
 			if (defaultMonth) {
 				return startOfMonth(defaultMonth);
 			}
-			const firstSelected = getCalendarFirstSelectedDate(defaultSelected);
+			const firstSelected = getCalendarFirstSelectedDate(selected ?? defaultSelected);
 			if (firstSelected) {
 				return startOfMonth(firstSelected);
 			}

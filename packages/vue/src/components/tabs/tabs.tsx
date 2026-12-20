@@ -86,7 +86,10 @@ export const TabsList = defineComponent({
 				return;
 			}
 
-			const triggers = Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('button[role="tab"]')).filter((trigger) => !trigger.disabled);
+			const listElement = event.currentTarget as HTMLElement;
+			const triggers = Array.from(listElement.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).filter(
+				(trigger) => !trigger.disabled && trigger.closest('[role="tablist"]') === listElement,
+			);
 
 			if (triggers.length === 0) {
 				return;
@@ -98,6 +101,8 @@ export const TabsList = defineComponent({
 				nextIndex = 0;
 			} else if (isEnd) {
 				nextIndex = triggers.length - 1;
+			} else if (currentIndex < 0) {
+				nextIndex = isNext ? 0 : triggers.length - 1;
 			} else {
 				const direction = isNext ? 1 : -1;
 				nextIndex = (currentIndex + direction + triggers.length) % triggers.length;
@@ -121,6 +126,7 @@ export const TabsList = defineComponent({
 					ref: listRef,
 					class: [styles[tabsStyleKeys.list], styles[variantKey.value]],
 					role: 'tablist',
+					'aria-orientation': context.value.orientation,
 					'data-orientation': context.value.orientation,
 					'data-variant': props.variant,
 					onKeydown: handleKeydown,
@@ -162,7 +168,11 @@ export const TabsTrigger = defineComponent({
 					'data-state': state.value,
 					'data-orientation': context.value.orientation,
 					class: styles[tabsStyleKeys.trigger],
-					onClick: () => context.value.select(props.value),
+					onClick: () => {
+						if (!props.disabled) {
+							context.value.select(props.value);
+						}
+					},
 				},
 				slots.default?.(),
 			);

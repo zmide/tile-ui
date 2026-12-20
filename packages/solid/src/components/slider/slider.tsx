@@ -49,6 +49,7 @@ export function Slider(props: ParentProps<SliderProps>) {
 	const [local, rest] = splitProps(props, [
 		'class',
 		'children',
+		'ref',
 		'value',
 		'defaultValue',
 		'min',
@@ -193,6 +194,7 @@ export function Slider(props: ParentProps<SliderProps>) {
 				{...rest}
 				ref={(element) => {
 					root = element;
+					if (typeof local.ref === 'function') local.ref(element);
 				}}
 				data-slot="slider"
 				data-orientation={orientation()}

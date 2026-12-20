@@ -25,12 +25,23 @@ interface HoverCardContextValue {
 	open: Ref<boolean>;
 	triggerRef: Ref<HTMLElement | null>;
 	contentId: string;
-	openDelay: number;
-	closeDelay: number;
 	setOpen: (open: boolean) => void;
+	scheduleOpen: () => void;
+	scheduleClose: () => void;
+	clearTimers: () => void;
 }
 
 const HoverCardContextKey: InjectionKey<HoverCardContextValue> = Symbol('tile-hover-card');
+
+function resolveHtmlElement(el: unknown): HTMLElement | null {
+	if (!el) return null;
+	if (typeof HTMLElement !== 'undefined' && el instanceof HTMLElement) return el;
+	if (typeof el === 'object' && '$el' in el) {
+		const inner = (el as { $el?: unknown }).$el;
+		if (typeof HTMLElement !== 'undefined' && inner instanceof HTMLElement) return inner;
+	}
+	return null;
+}
 
 export const HoverCard = defineComponent({
 	name: 'HoverCard',
@@ -46,6 +57,8 @@ export const HoverCard = defineComponent({
 		const isOpen = computed(() => (props.open !== undefined ? props.open : internalOpen.value));
 		const triggerRef = ref<HTMLElement | null>(null);
 		const contentId = `tile-hover-card-${useId()}`;
+		let openTimer: ReturnType<typeof setTimeout> | null = null;
+		let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 		function setOpen(next: boolean) {
 			if (props.open === undefined) {
@@ -54,7 +67,36 @@ export const HoverCard = defineComponent({
 			emit('update:open', next);
 		}
 
-		provide(HoverCardContextKey, { open: isOpen, triggerRef, contentId, openDelay: props.openDelay, closeDelay: props.closeDelay, setOpen });
+		function clearTimers() {
+			if (openTimer) {
+				clearTimeout(openTimer);
+				openTimer = null;
+			}
+			if (closeTimer) {
+				clearTimeout(closeTimer);
+				closeTimer = null;
+			}
+		}
+
+		function scheduleOpen() {
+			clearTimers();
+			openTimer = setTimeout(() => {
+				openTimer = null;
+				setOpen(true);
+			}, props.openDelay);
+		}
+
+		function scheduleClose() {
+			clearTimers();
+			closeTimer = setTimeout(() => {
+				closeTimer = null;
+				setOpen(false);
+			}, props.closeDelay);
+		}
+
+		onBeforeUnmount(clearTimers);
+
+		provide(HoverCardContextKey, { open: isOpen, triggerRef, contentId, setOpen, scheduleOpen, scheduleClose, clearTimers });
 
 		return () => h('div', { class: styles[hoverCardStyleKeys.root] }, slots.default?.());
 	},
@@ -73,68 +115,39 @@ export const HoverCardTrigger = defineComponent({
 		}
 		const context: HoverCardContextValue = contextValue;
 
-		let openTimer: ReturnType<typeof setTimeout> | null = null;
-		let closeTimer: ReturnType<typeof setTimeout> | null = null;
-
-		function clearOpenTimer() {
-			if (openTimer) {
-				clearTimeout(openTimer);
-				openTimer = null;
+		function handlePointerenter(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
 			}
 		}
 
-		function clearCloseTimer() {
-			if (closeTimer) {
-				clearTimeout(closeTimer);
-				closeTimer = null;
+		function handlePointerleave(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
 			}
 		}
 
-		function scheduleOpen() {
-			clearOpenTimer();
-			openTimer = setTimeout(() => context.setOpen(true), context.openDelay);
+		function handleFocus(event: FocusEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleOpen();
+			}
 		}
 
-		function scheduleClose() {
-			clearCloseTimer();
-			closeTimer = setTimeout(() => context.setOpen(false), context.closeDelay);
-		}
-
-		function handlePointerenter() {
-			clearCloseTimer();
-			scheduleOpen();
-		}
-
-		function handlePointerleave() {
-			clearOpenTimer();
-			scheduleClose();
-		}
-
-		function handleFocus() {
-			clearCloseTimer();
-			scheduleOpen();
-		}
-
-		function handleBlur() {
-			clearOpenTimer();
-			scheduleClose();
+		function handleBlur(event: FocusEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
+			}
 		}
 
 		function handleKeydown(event: KeyboardEvent) {
 			if (event.key === 'Escape') {
-				clearOpenTimer();
-				clearCloseTimer();
+				context.clearTimers();
 				context.setOpen(false);
 			}
 		}
 
-		onBeforeUnmount(() => {
-			clearOpenTimer();
-			clearCloseTimer();
-		});
-
 		function setRef(el: unknown) {
-			context.triggerRef.value = (el as HTMLElement | null) ?? null;
+			context.triggerRef.value = resolveHtmlElement(el);
 		}
 
 		const triggerProps = computed(() => ({
@@ -151,10 +164,10 @@ export const HoverCardTrigger = defineComponent({
 			const child = slots.default?.()[0];
 
 			if (props.asChild && child) {
-				return cloneVNode(child, mergeProps(child.props ?? {}, triggerProps.value));
+				return cloneVNode(child, mergeProps(attrs, triggerProps.value));
 			}
 
-			return h('button', { ...attrs, ...triggerProps.value, type: 'button', class: [styles[hoverCardStyleKeys.trigger], attrs.class] }, slots.default?.());
+			return h('button', mergeProps(attrs, triggerProps.value, { type: 'button', class: styles[hoverCardStyleKeys.trigger] }), slots.default?.());
 		};
 	},
 });
@@ -179,27 +192,18 @@ export const HoverCardContent = defineComponent({
 		const contentRef = ref<HTMLElement | null>(null);
 		const position = ref<{ top: number; left: number } | null>(null);
 
-		let closeTimer: ReturnType<typeof setTimeout> | null = null;
 		let disposeDocListeners: (() => void) | null = null;
 
-		function clearCloseTimer() {
-			if (closeTimer) {
-				clearTimeout(closeTimer);
-				closeTimer = null;
+		function handlePointerenter(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.clearTimers();
 			}
 		}
 
-		function scheduleClose() {
-			clearCloseTimer();
-			closeTimer = setTimeout(() => context.setOpen(false), context.closeDelay);
-		}
-
-		function handlePointerenter() {
-			clearCloseTimer();
-		}
-
-		function handlePointerleave() {
-			scheduleClose();
+		function handlePointerleave(event: PointerEvent) {
+			if (!event.defaultPrevented) {
+				context.scheduleClose();
+			}
 		}
 
 		function updatePosition() {
@@ -228,7 +232,7 @@ export const HoverCardContent = defineComponent({
 		function addDocListeners(): () => void {
 			function handleKeyDown(event: KeyboardEvent) {
 				if (event.key === 'Escape') {
-					clearCloseTimer();
+					context.clearTimers();
 					context.setOpen(false);
 				}
 			}
@@ -244,6 +248,7 @@ export const HoverCardContent = defineComponent({
 			if (context.open.value) {
 				addListeners();
 				updatePosition();
+				disposeDocListeners?.();
 				disposeDocListeners = addDocListeners();
 			}
 		});
@@ -254,6 +259,7 @@ export const HoverCardContent = defineComponent({
 				if (open) {
 					addListeners();
 					updatePosition();
+					disposeDocListeners?.();
 					disposeDocListeners = addDocListeners();
 				} else {
 					removeListeners();
@@ -261,6 +267,7 @@ export const HoverCardContent = defineComponent({
 					disposeDocListeners = null;
 				}
 			},
+			{ flush: 'post' },
 		);
 
 		watch(
@@ -273,24 +280,18 @@ export const HoverCardContent = defineComponent({
 		);
 
 		onBeforeUnmount(() => {
-			clearCloseTimer();
 			removeListeners();
 			disposeDocListeners?.();
+			disposeDocListeners = null;
 		});
 
 		return () => {
 			const open = context.open.value;
-			const userClass = attrs.class;
-			const userStyle = attrs.style;
-			const restAttrs = { ...attrs };
-			delete restAttrs.class;
-			delete restAttrs.style;
 
 			return h(Teleport, { to: portalContainer.value }, [
 				h(
 					'div',
-					{
-						...restAttrs,
+					mergeProps(attrs, {
 						ref: contentRef,
 						id: context.contentId,
 						role: 'dialog',
@@ -299,11 +300,11 @@ export const HoverCardContent = defineComponent({
 						'data-state': getHoverCardState(open),
 						'data-side': props.side,
 						'data-align': props.align,
-						class: [styles[hoverCardStyleKeys.content], userClass],
-						style: position.value ? [userStyle, { top: `${position.value.top}px`, left: `${position.value.left}px` }] : userStyle,
+						class: styles[hoverCardStyleKeys.content],
+						style: position.value ? { top: `${position.value.top}px`, left: `${position.value.left}px` } : undefined,
 						onPointerenter: handlePointerenter,
 						onPointerleave: handlePointerleave,
-					},
+					}),
 					slots.default?.(),
 				),
 			]);

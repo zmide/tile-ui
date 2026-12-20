@@ -40,10 +40,10 @@
 		box-shadow: var(--tile-input-group-shadow, #{$shadow-sm});
 
 		&:focus-within {
-			box-shadow: var(--tile-input-group-focus-shadow, #{$shadow-sm});
+			box-shadow: var(--tile-input-group-focus-shadow, 0 0 0 3px color-mix(in srgb, #{$ring} 50%, transparent));
 
 			&:has([aria-invalid='true']) {
-				box-shadow: var(--tile-input-group-error-focus-shadow, #{$shadow-sm});
+				box-shadow: var(--tile-input-group-error-focus-shadow, 0 0 0 3px color-mix(in srgb, #{$destructive} 20%, transparent));
 			}
 		}
 	}
@@ -53,10 +53,10 @@
 		box-shadow: var(--tile-input-group-outline-shadow, none);
 
 		&:focus-within {
-			box-shadow: var(--tile-input-group-focus-shadow, none);
+			box-shadow: var(--tile-input-group-focus-shadow, 0 0 0 3px color-mix(in srgb, #{$ring} 50%, transparent));
 
 			&:has([aria-invalid='true']) {
-				box-shadow: var(--tile-input-group-error-focus-shadow, none);
+				box-shadow: var(--tile-input-group-error-focus-shadow, 0 0 0 3px color-mix(in srgb, #{$destructive} 20%, transparent));
 			}
 		}
 	}

@@ -31,7 +31,8 @@ export function computeResizableSizes(sizes: number[], index: number, delta: num
 	const a = next[index] ?? 0;
 	const b = next[index + 1] ?? 0;
 	const sum = a + b;
-	const nextA = Math.max(min, Math.min(sum - min, a + delta));
+	const effectiveMin = Math.max(0, Math.min(min, sum / 2));
+	const nextA = Math.max(effectiveMin, Math.min(sum - effectiveMin, a + delta));
 	next[index] = nextA;
 	next[index + 1] = sum - nextA;
 	return next;

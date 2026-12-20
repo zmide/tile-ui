@@ -62,11 +62,13 @@
 // 触发器内展示的选中值
 .value {
 	pointer-events: none;
-	line-clamp: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
 	gap: $spacing-2;
 	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 // 弹出内容面板
@@ -74,6 +76,7 @@
 	position: fixed;
 	z-index: $z-dropdown;
 	min-width: 8rem;
+	max-width: calc(100vw - 1rem);
 	max-height: 300px;
 	overflow-x: hidden;
 	overflow-y: auto;

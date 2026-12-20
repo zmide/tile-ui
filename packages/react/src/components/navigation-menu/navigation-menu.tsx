@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Slot } from '@radix-ui/react-slot';
-import { getNavigationMenuActiveState, getNavigationMenuState, navigationMenuStyleKeys } from '@tile-ui/core';
+import { getNavigationMenuActiveState, getNavigationMenuNextIndex, getNavigationMenuState, navigationMenuStyleKeys } from '@tile-ui/core';
 import type { NavigationMenuBaseProps, NavigationMenuItemBaseProps, NavigationMenuLinkBaseProps } from '@tile-ui/core';
 import styles from '@tile-ui/styles/scss/components/navigation-menu.module.scss';
 
@@ -40,10 +40,11 @@ function useNavigationMenuItemContext(): NavigationMenuItemContextValue {
 	return context;
 }
 
-function NavigationMenuChevronIcon() {
+function NavigationMenuChevronIcon({ state }: { state: 'open' | 'closed' }) {
 	return (
 		<svg
 			className={styles[navigationMenuStyleKeys.chevron]}
+			data-state={state}
 			xmlns="http://www.w3.org/2000/svg"
 			width="16"
 			height="16"
@@ -61,31 +62,79 @@ function NavigationMenuChevronIcon() {
 
 export interface NavigationMenuProps extends Omit<React.HTMLAttributes<HTMLElement>, 'defaultValue'>, NavigationMenuBaseProps {}
 
-const NavigationMenu = React.forwardRef<HTMLElement, NavigationMenuProps>(({ className = '', viewport = true, value, defaultValue, onValueChange, children, ...props }, ref) => {
-	const [internalValue, setInternalValue] = useState(defaultValue);
-	const activeValue = value !== undefined ? value : internalValue;
-	const viewportRef = useRef<HTMLDivElement | null>(null);
-	const [indicatorRect, setIndicatorRect] = useState<{ left: number; width: number } | null>(null);
+const NavigationMenu = React.forwardRef<HTMLElement, NavigationMenuProps>(
+	({ className = '', viewport = true, value, defaultValue, onValueChange, onMouseLeave, children, ...props }, ref) => {
+		const [internalValue, setInternalValue] = useState(defaultValue);
+		const activeValue = value !== undefined ? value : internalValue;
+		const rootRef = useRef<HTMLElement | null>(null);
+		const viewportRef = useRef<HTMLDivElement | null>(null);
+		const [indicatorRect, setIndicatorRect] = useState<{ left: number; width: number } | null>(null);
 
-	const setActiveValue = useCallback(
-		(next: string | undefined) => {
-			if (value === undefined) {
-				setInternalValue(next);
+		function setRootRef(element: HTMLElement | null) {
+			rootRef.current = element;
+			if (typeof ref === 'function') {
+				ref(element);
+			} else if (ref) {
+				ref.current = element;
 			}
-			onValueChange?.(next);
-		},
-		[value, onValueChange],
-	);
+		}
 
-	return (
-		<NavigationMenuContext.Provider value={{ activeValue, setActiveValue, viewportEnabled: viewport, viewportRef, setIndicatorRect, indicatorRect }}>
-			<nav ref={ref} data-viewport={viewport} className={`${styles[navigationMenuStyleKeys.root]} ${className}`} {...props}>
-				{children}
-				{viewport && <NavigationMenuViewport />}
-			</nav>
-		</NavigationMenuContext.Provider>
-	);
-});
+		const setActiveValue = useCallback(
+			(next: string | undefined) => {
+				if (value === undefined) {
+					setInternalValue(next);
+				}
+				onValueChange?.(next);
+			},
+			[value, onValueChange],
+		);
+
+		useEffect(() => {
+			if (activeValue === undefined) {
+				setIndicatorRect(null);
+				return;
+			}
+
+			function handlePointerDown(event: PointerEvent) {
+				const target = event.target as Node | null;
+				if (!target || rootRef.current?.contains(target)) {
+					return;
+				}
+				setActiveValue(undefined);
+			}
+
+			function handleKeyDown(event: KeyboardEvent) {
+				if (event.key === 'Escape') {
+					setActiveValue(undefined);
+				}
+			}
+
+			document.addEventListener('pointerdown', handlePointerDown);
+			document.addEventListener('keydown', handleKeyDown);
+
+			return () => {
+				document.removeEventListener('pointerdown', handlePointerDown);
+				document.removeEventListener('keydown', handleKeyDown);
+			};
+		}, [activeValue, setActiveValue]);
+
+		function handleMouseLeave(event: React.MouseEvent<HTMLElement>) {
+			onMouseLeave?.(event);
+			if (!event.defaultPrevented && activeValue !== undefined) {
+				setActiveValue(undefined);
+			}
+		}
+
+		return (
+			<NavigationMenuContext.Provider value={{ activeValue, setActiveValue, viewportEnabled: viewport, viewportRef, setIndicatorRect, indicatorRect }}>
+				<nav ref={setRootRef} data-viewport={viewport} className={`${styles[navigationMenuStyleKeys.root]} ${className}`} onMouseLeave={handleMouseLeave} {...props}>
+					{children}
+					{viewport && <NavigationMenuViewport />}
+				</nav>
+			</NavigationMenuContext.Provider>
+		);
+	},
+);
 NavigationMenu.displayName = 'NavigationMenu';
 
 export interface NavigationMenuListProps extends React.HTMLAttributes<HTMLUListElement> {}
@@ -115,7 +164,7 @@ const NavigationMenuList = React.forwardRef<HTMLUListElement, NavigationMenuList
 			nextIndex = triggers.length - 1;
 		} else {
 			const direction = isNext ? 1 : -1;
-			nextIndex = (currentIndex + direction + triggers.length) % triggers.length;
+			nextIndex = getNavigationMenuNextIndex(currentIndex, triggers.length, direction);
 		}
 
 		triggers[nextIndex]?.focus();
@@ -149,7 +198,7 @@ NavigationMenuItem.displayName = 'NavigationMenuItem';
 
 export interface NavigationMenuTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {}
 
-const NavigationMenuTrigger = React.forwardRef<HTMLButtonElement, NavigationMenuTriggerProps>(({ className = '', children, onClick, ...props }, ref) => {
+const NavigationMenuTrigger = React.forwardRef<HTMLButtonElement, NavigationMenuTriggerProps>(({ className = '', children, onClick, onMouseEnter, disabled, ...props }, ref) => {
 	const { activeValue, setActiveValue, setIndicatorRect } = useNavigationMenuContext();
 	const { value, isActive, triggerRef } = useNavigationMenuItemContext();
 
@@ -177,11 +226,16 @@ const NavigationMenuTrigger = React.forwardRef<HTMLButtonElement, NavigationMenu
 
 	function handleClick(event: React.MouseEvent<HTMLButtonElement>) {
 		onClick?.(event);
-		setActiveValue(isActive ? undefined : value);
+		if (!event.defaultPrevented && !disabled) {
+			setActiveValue(isActive ? undefined : value);
+		}
 	}
 
-	function handleMouseEnter() {
-		setActiveValue(value);
+	function handleMouseEnter(event: React.MouseEvent<HTMLButtonElement>) {
+		onMouseEnter?.(event);
+		if (!event.defaultPrevented && !disabled) {
+			setActiveValue(value);
+		}
 	}
 
 	const state = getNavigationMenuState(isActive);
@@ -190,14 +244,16 @@ const NavigationMenuTrigger = React.forwardRef<HTMLButtonElement, NavigationMenu
 		<button
 			ref={setRef}
 			type="button"
+			disabled={disabled}
 			aria-expanded={isActive}
 			data-state={state}
+			data-disabled={disabled ? 'true' : undefined}
 			className={`${styles[navigationMenuStyleKeys.trigger]} ${className}`}
+			{...props}
 			onClick={handleClick}
-			onMouseEnter={handleMouseEnter}
-			{...props}>
+			onMouseEnter={handleMouseEnter}>
 			{children}
-			<NavigationMenuChevronIcon />
+			<NavigationMenuChevronIcon state={state} />
 		</button>
 	);
 });
@@ -256,9 +312,10 @@ const NavigationMenuIndicator = React.forwardRef<HTMLDivElement, NavigationMenuI
 	const visible = indicatorRect !== null;
 	const state = visible ? 'visible' : 'hidden';
 	const classes = [styles[navigationMenuStyleKeys.indicator], className].filter(Boolean).join(' ');
+	const indicatorStyle: React.CSSProperties | undefined = indicatorRect ? { left: `${indicatorRect.left}px`, width: `${indicatorRect.width}px` } : undefined;
 
 	return (
-		<div ref={ref} data-state={state} className={classes} style={style} {...props}>
+		<div ref={ref} data-state={state} className={classes} {...props} style={{ ...indicatorStyle, ...style }}>
 			<div className={styles[navigationMenuStyleKeys.indicatorArrow]} />
 		</div>
 	);
@@ -272,7 +329,7 @@ const NavigationMenuLink = React.forwardRef<HTMLAnchorElement, NavigationMenuLin
 	const state = getNavigationMenuActiveState(active);
 
 	return (
-		<Comp ref={ref} data-active={state} className={asChild ? undefined : `${styles[navigationMenuStyleKeys.link]} ${className}`} {...props}>
+		<Comp ref={ref} data-active={state} className={`${styles[navigationMenuStyleKeys.link]} ${className}`} {...props}>
 			{children}
 		</Comp>
 	);

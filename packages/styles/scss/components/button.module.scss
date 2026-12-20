@@ -136,7 +136,7 @@
 		box-shadow: var(--tile-button-default-shadow, #{$shadow-sm});
 
 		&:focus-visible {
-			box-shadow: var(--tile-button-default-focus-shadow, #{$shadow-sm});
+			box-shadow: var(--tile-button-default-focus-shadow, 0 0 0 2px #{$background}, 0 0 0 4px #{$ring});
 		}
 
 		&:hover:not(:disabled) {
@@ -161,6 +161,10 @@
 			background-color: var(--tile-button-destructive-hover-background, #{$destructive-hover});
 			background-image: var(--tile-button-destructive-hover-background-image, none);
 		}
+
+		&:focus-visible {
+			box-shadow: var(--tile-button-destructive-focus-shadow, 0 0 0 2px #{$background}, 0 0 0 4px #{$ring});
+		}
 	}
 
 	&.variantOutline {
@@ -173,6 +177,10 @@
 			background-color: var(--tile-button-outline-hover-background, #{$accent});
 			color: var(--tile-button-outline-hover-color, #{$accent-foreground});
 			box-shadow: var(--tile-button-outline-hover-shadow, #{$shadow-sm});
+		}
+
+		&:focus-visible {
+			box-shadow: var(--tile-button-outline-focus-shadow, 0 0 0 2px #{$background}, 0 0 0 4px #{$ring});
 		}
 	}
 
@@ -187,7 +195,7 @@
 		}
 
 		&:focus-visible {
-			box-shadow: var(--tile-button-secondary-focus-shadow, #{$shadow-sm});
+			box-shadow: var(--tile-button-secondary-focus-shadow, 0 0 0 2px #{$background}, 0 0 0 4px #{$ring});
 		}
 
 		&:disabled,
@@ -207,6 +215,10 @@
 			background-color: var(--tile-button-ghost-hover-background, #{$accent});
 			color: var(--tile-button-ghost-hover-color, #{$accent-foreground});
 		}
+
+		&:focus-visible {
+			box-shadow: var(--tile-button-ghost-focus-shadow, 0 0 0 2px #{$background}, 0 0 0 4px #{$ring});
+		}
 	}
 
 	&.variantLink {
@@ -218,5 +230,26 @@
 		&:hover:not(:disabled) {
 			text-decoration: none;
 		}
+	}
+}
+
+.spinner {
+	flex-shrink: 0;
+	animation: button-spin 0.8s linear infinite;
+}
+
+@keyframes button-spin {
+	from {
+		transform: rotate(0deg);
+	}
+
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.spinner {
+		animation: none;
 	}
 }
