@@ -5,9 +5,14 @@ on:
     tags:
       - 'core/v*.*.*'
       - 'styles/v*.*.*'
+      - 'theme-kumo/v*.*.*'
       - 'react/v*.*.*'
       - 'vue/v*.*.*'
       - 'solid/v*.*.*'
+
+concurrency:
+  group: publish-${{ github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -34,9 +39,6 @@ jobs:
           registry-url: "https://registry.npmjs.org"
           cache: 'pnpm'
 
-      - name: Install dependencies
-        run: corepack enable && pnpm install --frozen-lockfile
-
       - name: Resolve package from tag
         run: |
           PACKAGE_NAME="${PACKAGE_TAG%%/*}"
@@ -45,6 +47,10 @@ jobs:
 
           case "$PACKAGE_NAME" in
             core|styles|react|vue|solid)
+              PACKAGE_DIR="packages/$PACKAGE_NAME"
+              ;;
+            theme-kumo)
+              PACKAGE_DIR="packages/themes/kumo"
               ;;
             *)
               echo "Unsupported package tag: $PACKAGE_TAG" >&2
@@ -53,7 +59,7 @@ jobs:
           esac
 
           echo "PACKAGE_NAME=$PACKAGE_NAME" >> "$GITHUB_ENV"
-          echo "PACKAGE_DIR=packages/$PACKAGE_NAME" >> "$GITHUB_ENV"
+          echo "PACKAGE_DIR=$PACKAGE_DIR" >> "$GITHUB_ENV"
           echo "PACKAGE_FULL_NAME=@tile-ui/$PACKAGE_NAME" >> "$GITHUB_ENV"
           echo "TAG_VERSION=$TAG_VERSION" >> "$GITHUB_ENV"
 
@@ -62,16 +68,56 @@ jobs:
           node -e '
           const fs = require("node:fs");
           const path = require("node:path");
-          const pkgName = process.env.PACKAGE_NAME;
+          const pkgDir = process.env.PACKAGE_DIR;
           const expected = process.env.TAG_VERSION;
-          const file = path.join(process.cwd(), "packages", pkgName, "package.json");
+          const file = path.join(process.cwd(), pkgDir, "package.json");
           const json = JSON.parse(fs.readFileSync(file, "utf8"));
           if (json.version !== expected) {
             throw new Error(`${json.name} version ${json.version} does not match tag ${expected}`);
           }
           '
 
+      - name: Check if version is already published
+        id: npm_check
+        run: |
+          set +e
+          node -e '
+          (async () => {
+            const pkg = process.env.PACKAGE_FULL_NAME;
+            const version = process.env.TAG_VERSION;
+            const url = `https://registry.npmjs.org/${encodeURIComponent(pkg)}/${encodeURIComponent(version)}`;
+            const res = await fetch(url);
+            if (res.status === 200) {
+              console.log(`${pkg}@${version} is already published on npm; skipping publish.`);
+              process.exit(0);
+            }
+            if (res.status === 404) {
+              console.log(`${pkg}@${version} is not yet published on npm.`);
+              process.exit(1);
+            }
+            console.error(`Unexpected registry status ${res.status} checking ${url}`);
+            process.exit(2);
+          })().catch((err) => {
+            console.error(err);
+            process.exit(2);
+          });
+          '
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" -eq 1 ]; then
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+      - name: Install dependencies
+        if: steps.npm_check.outputs.already_published != 'true'
+        run: corepack enable && pnpm install --frozen-lockfile
+
       - name: Build target package
+        if: steps.npm_check.outputs.already_published != 'true'
         run: |
           case "$PACKAGE_NAME" in
             react|vue|solid)
@@ -82,4 +128,5 @@ jobs:
           pnpm --filter "$PACKAGE_FULL_NAME" build
 
       - name: Publish target package
+        if: steps.npm_check.outputs.already_published != 'true'
         run: pnpm --filter "$PACKAGE_FULL_NAME" publish --access public --provenance --no-git-checks
