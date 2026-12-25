@@ -222,12 +222,11 @@
 	--tile-calendar-weeks-margin: 0;
 	--tile-card-background: var(--tile-surface-base);
 	--tile-card-border: var(--tile-line);
-	--tile-card-content-padding: 0 1rem;
 	--tile-card-description-color: var(--tile-text-subtle);
-	--tile-card-footer-padding: 0 1rem 1rem;
 	--tile-card-gap: 0.5rem;
-	--tile-card-header-padding: 1rem 1rem 0;
 	--tile-card-hover-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+	--tile-card-padding-x: 1rem;
+	--tile-card-padding-y: 1rem;
 	--tile-card-radius: 0.5rem;
 	--tile-card-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 	--tile-card-title-leading: 1.5;

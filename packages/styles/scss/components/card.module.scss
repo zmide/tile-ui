@@ -23,7 +23,11 @@
 	grid-auto-rows: min-content;
 	align-items: start;
 	gap: $spacing-1;
-	padding: var(--tile-card-header-padding, $spacing-6 $spacing-6 0);
+	padding: var(--tile-card-header-padding, var(--tile-card-padding-y, $spacing-6) var(--tile-card-padding-x, $spacing-6) 0);
+
+	&:where(:last-child) {
+		padding-bottom: var(--tile-card-padding-y, $spacing-6);
+	}
 
 	// 存在操作区时启用右侧列
 	&:has(.cardAction) {
@@ -55,12 +59,24 @@
 }
 
 .cardContent {
-	padding: var(--tile-card-content-padding, 0 $spacing-6);
+	padding: var(--tile-card-content-padding, 0 var(--tile-card-padding-x, $spacing-6));
+
+	&:where(:first-child) {
+		padding-top: var(--tile-card-padding-y, $spacing-6);
+	}
+
+	&:where(:last-child) {
+		padding-bottom: var(--tile-card-padding-y, $spacing-6);
+	}
 }
 
 .cardFooter {
 	display: flex;
 	align-items: center;
 	gap: $spacing-4;
-	padding: var(--tile-card-footer-padding, 0 $spacing-6 $spacing-6);
+	padding: var(--tile-card-footer-padding, 0 var(--tile-card-padding-x, $spacing-6) var(--tile-card-padding-y, $spacing-6));
+
+	&:where(:first-child) {
+		padding-top: var(--tile-card-padding-y, $spacing-6);
+	}
 }

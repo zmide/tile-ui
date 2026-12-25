@@ -275,16 +275,12 @@ main {
 .demo-card {
 	min-width: 0;
 	/* Give gallery cards one spacing rhythm without changing theme defaults. */
-	--tile-card-header-padding: 24px 24px 0;
-	--tile-card-content-padding: 0 24px;
-	--tile-card-footer-padding: 0 24px 24px;
+	--tile-card-padding-x: 24px;
+	--tile-card-padding-y: 24px;
 	--tile-card-gap: 24px;
 }
 .demo-content {
 	flex: 1;
-}
-.demo-content:last-child {
-	padding-bottom: 24px;
 }
 .demo-content > :is(button, [role='group']) {
 	align-self: flex-start;
@@ -536,13 +532,9 @@ main {
 		flex-wrap: wrap;
 	}
 	.demo-card {
-		--tile-card-header-padding: 20px 20px 0;
-		--tile-card-content-padding: 0 20px;
-		--tile-card-footer-padding: 0 20px 20px;
+		--tile-card-padding-x: 20px;
+		--tile-card-padding-y: 20px;
 		--tile-card-gap: 20px;
-	}
-	.demo-content:last-child {
-		padding-bottom: 20px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
